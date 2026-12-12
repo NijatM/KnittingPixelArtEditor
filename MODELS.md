@@ -15,6 +15,16 @@ Model cards: `https://storage.googleapis.com/mediapipe-assets/` → *Model Card 
 
 Runtime: `@mediapipe/tasks-vision` (npm, Apache 2.0); its WASM files are copied from `node_modules` into `public/mediapipe/wasm/` at dev/build time (`scripts/copy-runtimes.mjs`), so nothing loads from a CDN.
 
+## FLUX.2 klein 4B — Main · image-driven avatar (not shipped; run by Cloudflare Workers AI)
+
+No model file is shipped. When **draw** is pressed, the portrait's square crop (480 × 480 PNG) goes to the project's
+Cloudflare Worker (`server/cloudflare/`), which calls `@cf/black-forest-labs/flux-2-klein-4b` on Workers AI with a
+fixed prompt and one of the team's characters as the style reference, and returns a 256 px drawing. Checked
+2026-12-12: klein 4B weights are Apache 2.0 (Black Forest Labs' model card; the 9B model is non-commercial and is not
+used); the Workers AI model page states zero data retention; Cloudflare's Workers AI data-usage page says customer
+content isn't used for training and isn't kept for standard inference. The Worker logs no image and stores neither
+the crop nor the drawing.
+
 ## Other third-party code and assets
 
 | What | License |

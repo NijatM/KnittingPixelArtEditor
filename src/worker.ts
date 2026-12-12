@@ -3,7 +3,7 @@
 import { cleanAvatar, cleanSize, loadLibrary, photoMatch, type CleanInfo, type Match } from './pipeline/clean';
 import { prepare } from './pipeline/prep';
 import { renderStyles } from './pipeline/styles';
-import type { Look, Prepared, RenderRequest, RenderResult, Source, StyleId, StyleResult } from './pipeline/types';
+import type { Look, PhotoStyle, Prepared, RenderRequest, RenderResult, Source, StyleResult } from './pipeline/types';
 
 /** Option previews: the request's (first) style once per look. */
 export interface VariantsRequest { id: number; req: RenderRequest; looks: Look[] }
@@ -44,7 +44,7 @@ async function clean(req: RenderRequest, look: Look, prep: Prepared | null): Pro
 
 async function renderAll(req: RenderRequest, look: Look) {
   const { prep, prepMs } = inputs(req);
-  const others = prep ? req.styles.filter((s): s is Exclude<StyleId, 'clean'> => s !== 'clean') : [];
+  const others = prep ? req.styles.filter((s): s is PhotoStyle => s !== 'clean' && s !== 'main') : [];
   const results = prep ? renderStyles(prep, others, look) : [];
   let info: CleanInfo | null = null;
   if (req.styles.includes('clean')) { const c = await clean(req, look, prep); results.unshift(c.r); info = c.info; }

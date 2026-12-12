@@ -157,6 +157,35 @@ body.help .explain { display: block; }
   .row { grid-template-columns: 96px 1fr auto; }
   .hide-narrow { display: none; }
 }
+/* Main: the image-driven avatar's card (gallery), its drawing veils */
+#gmain { margin-bottom: 26px; }
+.maincard { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.mainbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; }
+.mainnote { margin: 0; min-height: 1.45em; line-height: 1.45; }
+#mainbox .mainbar { margin-top: 4px; }
+#mainbox .mainnote { margin: 8px 0 0; }
+.tile .pic { position: relative; }
+.veil { position: absolute; inset: 12px 0 10px; display: flex; align-items: center; justify-content: center; background: rgba(11, 11, 11, 0.55); -webkit-backdrop-filter: blur(1.5px); backdrop-filter: blur(1.5px); color: var(--hi); font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; pointer-events: none; animation: breathe 1.8s ease-in-out infinite; }
+#drawveil { position: absolute; inset: 0; z-index: 4; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(11, 11, 11, 0.5); -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); pointer-events: none; }
+.veil[hidden], #drawveil[hidden] { display: none; }
+#drawveil .box { border: 1px solid var(--line2); background: var(--bg); padding: 16px 20px; min-width: min(260px, 100%); line-height: 1.6; }
+#drawveil .hi { color: var(--hi); }
+.indet { position: relative; height: 2px; margin-top: 12px; background: var(--line); overflow: hidden; }
+.indet i { position: absolute; top: 0; bottom: 0; width: 30%; background: var(--hi); animation: indet 1.4s ease-in-out infinite; }
+@keyframes indet { from { left: -30%; } to { left: 100%; } }
+@keyframes breathe { 50% { background: rgba(11, 11, 11, 0.38); } }
+@media (prefers-reduced-motion: reduce) { .veil, .indet i { animation: none; } .indet i { left: 35%; } }
+@media (max-width: 820px) {
+  /* phones: the tile on the left, its buttons beside it, so all of it fits in the view */
+  .maincard { grid-column: span 2; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto 1fr; column-gap: 12px; row-gap: 8px; align-items: start; }
+  .maincard .tile { grid-row: span 2; }
+  .maincard .mainbar { flex-direction: column; align-items: stretch; }
+  .mainbar .btn { min-height: 44px; }
+  .mainbar .stepper { justify-content: space-between; }
+  .mainbar .stepper button { min-width: 44px; min-height: 44px; }
+  #mainbox .mainbar { flex-direction: row; }
+  #mainbox .mainbar .btn { flex: 1 1 auto; }
+}
 @media (prefers-reduced-motion: reduce) { .cursor { animation: none; } }
 
 /* ---------------------------------------------------------------- app additions (beyond the mockup) */

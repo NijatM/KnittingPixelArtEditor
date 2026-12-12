@@ -400,6 +400,7 @@ export interface CleanInfo {
   auto: Record<CleanPart, string>;    // what auto picks with this hair
   options: Record<CleanPart, string[]>;
   at: Anchors;            // the head's anchors (grid coordinates), for tapping a part
+  facial: Tags['facial']; // the photo's facial hair kind ('none' without a photo); Main's drawing asks for it
 }
 
 export interface CleanResult { ink: Uint8Array; info: CleanInfo }
@@ -455,7 +456,7 @@ export function cleanAvatar(lib: Library, look: CleanLook, m: Match | null, W: n
   const options = Object.fromEntries(CLEAN_PARTS.map(k => [k, partOptions(lib, k, A)])) as Record<CleanPart, string[]>;
   const sh = (p: Pt): Pt => [p[0] + x0, p[1] + y0];
   const at: Anchors = { eyes: [sh(A.at.eyes[0]), sh(A.at.eyes[1])], nose: sh(A.at.nose), mouth: sh(A.at.mouth), axis: A.at.axis + x0, d: A.at.d };
-  return { ink, info: { size: s, x0, y0, mode: look.mode, character: character.nick, closest: closest.nick, head: A.nick, parts, auto, options, at } };
+  return { ink, info: { size: s, x0, y0, mode: look.mode, character: character.nick, closest: closest.nick, head: A.nick, parts, auto, options, at, facial: m?.facial ?? 'none' } };
 }
 
 /** The option standing for `nick`'s look-alike group on head A. */

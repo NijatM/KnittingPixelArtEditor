@@ -3,7 +3,7 @@
 import { featureMasks, type FeatureMasks } from './features';
 import { evenLight } from './light';
 import { boundary, clean, dropSmall, percentile, type Mask } from './raster';
-import { SEG, type Look, type Prepared, type StyleId, type StyleResult } from './types';
+import { SEG, type Look, type PhotoStyle, type Prepared, type StyleResult } from './types';
 
 interface Regions { bg: Mask; person: Mask; hair: Mask; skin: Mask; clothes: Mask; sil: Mask; halo: Mask }
 
@@ -210,7 +210,7 @@ function tonal(p: Prepared, r: Regions, fm: FeatureMasks, look: Look) {
 const RENDER = { poster, line: linePortrait, tone: tonePatterns, tonal };
 
 /** Renders the given styles drawn from the photo (the clean avatar is put together in clean.ts). */
-export function renderStyles(p0: Prepared, styles: Exclude<StyleId, 'clean'>[], look: Look): StyleResult[] {
+export function renderStyles(p0: Prepared, styles: PhotoStyle[], look: Look): StyleResult[] {
   const fm = featureMasks(p0, look), r = regions(p0, fm);
   // Every style reads the skin tone with the side light evened out.
   const p = { ...p0, ps: evenLight(p0.ps, r.skin, p0.lm, p0.W, p0.H, look.evenLight ?? 0) };

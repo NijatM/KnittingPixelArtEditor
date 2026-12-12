@@ -84,16 +84,19 @@
         <div class="drop">
           <div class="big">drop a portrait here</div>
           <div>paste · <button class="btn" data-choose>choose file</button></div>
-          <div class="small faint" style="margin-top:14px">one person · or a pixel image (PNG / BMP) to edit · it never leaves this device</div>
+          <div class="small faint" style="margin-top:14px">one person · or a pixel image (PNG / BMP) to edit · it stays on this device unless you press draw</div>
           <div class="small" style="margin-top:14px">no photo? <button class="btn" data-blank>start from a character</button></div>
         </div>
       </div>
       <div id="editor"><canvas id="cv" aria-label="pixel portrait"></canvas></div>
       <div id="framer"><canvas id="fcv" aria-label="photo with frame — drag to move, scroll to resize"></canvas></div>
       <div id="gallery">
-        <div class="glabel spaced dim">STYLES · RENDERED FROM YOUR PHOTO AT <span data-bind="gridsize"></span></div>
+        <div class="glabel spaced dim">MAIN · DRAWN FROM YOUR SQUARE CROP AT 50×50</div>
+        <div class="ggrid" id="gmain"></div>
+        <div class="glabel spaced dim">WIP · RENDERED FROM YOUR PHOTO AT <span data-bind="gridsize"></span></div>
         <div class="ggrid" id="ggrid"></div>
       </div>
+      <div id="drawveil" hidden><div class="box"><div class="kicker">MAIN · DRAWING</div><div class="hi">Drawing the image-driven avatar</div><div class="small dim" data-bind="drawsecs"></div><div class="indet"><i></i></div></div></div>
     </div>
 
     <div id="toolbar">
@@ -135,14 +138,14 @@
       <div class="kicker">00 · SOURCE</div>
       <div class="title">Photo</div>
       <div class="dash"></div>
-      <div class="note">A photo of one person. It stays on this device.</div>
+      <div class="note">A photo of one person. It stays on this device; only draw (Main) sends its square crop to be drawn.</div>
       <div class="drop"><canvas id="thumb" hidden></canvas><div>drop · paste · <button class="btn" data-choose>choose file</button></div></div>
       <div class="subhead">DETECTED<i></i></div>
       <div class="row"><label>face</label><span class="val" id="det-face">—</span></div>
       <div class="row"><label>regions</label><span class="val" id="det-regions">—</span></div>
       <div class="row"><label>glasses</label><span class="val" id="det-glasses">—</span></div>
       <div class="okline small" id="det-time"></div>
-      <div class="explain small">Face points and hair / skin / clothes regions come from MediaPipe, running in your browser. Nothing is uploaded. A pixel image — a PNG or BMP with at most 16 flat colours, at its own size or enlarged by any factor — opens as it is instead: one cell per image pixel (or per enlarged block), its two colours as ink and paper (more colours are split by lightness), ready to draw on.</div>
+      <div class="explain small">Face points and hair / skin / clothes regions come from MediaPipe, running in your browser; nothing is uploaded for them. A pixel image — a PNG or BMP with at most 16 flat colours, at its own size or enlarged by any factor — opens as it is instead: one cell per image pixel (or per enlarged block), its two colours as ink and paper (more colours are split by lightness), ready to draw on.</div>
     </section>
 
     <section class="panel" data-panel="frame">
@@ -179,8 +182,13 @@
       <div class="kicker">03 · START</div>
       <div class="title">Style</div>
       <div class="dash"></div>
-      <div class="note">The clean avatar is put together from the team's characters; every other style is rendered from your photo. Pick one to start from; your edits will stay on their own layer.</div>
+      <div class="note">Main, the image-driven avatar, is drawn by an image model from your square crop when you press draw. The WIP styles are made here: the clean avatar from the team's characters, the others from your photo. Pick one to start from; your edits will stay on their own layer.</div>
       <div class="list" id="stylelist"></div>
+      <div id="mainbox" hidden>
+        <div class="subhead">IMAGE-DRIVEN AVATAR<i></i></div>
+        <div id="maincontrols"></div>
+        <div class="explain small">Draw sends the square crop (480 × 480 px, no file details) to our Cloudflare Worker, which has the image model FLUX.2 klein 4B draw it in the style of one of the team's characters and sends back a 256 px drawing; the Worker stores neither. Here the drawing becomes 50 × 50 cells, kept in this browser with the project. Re-crop moves the square for free; draw and redraw each use one of the day's drawings. Every drawing of this photo is kept: step through them with ‹ ›.</div>
+      </div>
       <div id="cleanbox">
         <div class="subhead">CLEAN AVATAR<i></i></div>
         <div class="row"><label>mode</label><div class="seg" id="cleanmode"><button data-mode="custom" title="parts closest to the photo, each changeable in 08 parts">custom</button><button data-mode="prebuilt" title="one of the team's characters, exactly as drawn">prebuilt</button></div></div>

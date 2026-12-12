@@ -1,7 +1,7 @@
 // The square crop dialog: opens on every photo import (and from Main's Re-crop). The square starts at the automatic
 // bust framing; drag moves it, a corner resizes it, the wheel or a pinch resizes it around its centre, arrow keys
 // and + / − do the same from the keyboard. Cancel · just crop · draw. Nothing starts drawing by itself.
-import type { ServiceStatus } from './pipeline/cloudPortrait';
+import type { DrawError, ServiceStatus } from './pipeline/cloudPortrait';
 
 /** A square in photo pixels. It may reach past the photo's edges: that part is white in the crop. */
 export interface SquareCrop { x: number; y: number; side: number }
@@ -11,7 +11,7 @@ export interface DrawState { enabled: boolean; note: string }
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T;
 
 /** A time today as "19:00", another day as "Sun 19:00". */
-function when(iso: string | null) {
+export function when(iso: string | null) {
   if (!iso) return 'later';
   const d = new Date(iso), now = new Date(), hm = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   return d.toDateString() === now.toDateString() ? hm : `${d.toLocaleDateString([], { weekday: 'short' })} ${hm}`;
@@ -28,6 +28,24 @@ export function drawState(s: ServiceStatus): DrawState {
     case 'daily-limit': case 'monthly-limit': return { enabled: false, note: `The site's drawings are used up until ${when(s.resetAt)}.` };
     case 'off': return { enabled: false, note: 'Drawing isn\'t set up on this copy of the site.' };
     case 'unreachable': return { enabled: false, note: 'The drawing service can\'t be reached right now.' };
+  }
+}
+
+/** Why a drawing didn't come back, for the Main tile's line ('' when the user cancelled it). */
+export function drawErrorNote(e: DrawError, resetAt: string | null): string {
+  switch (e) {
+    case 'session-limit': return `Your drawings for today are used up · more at ${when(resetAt)}.`;
+    case 'network-limit': case 'network-sessions': return `The drawings for this network are used up until ${when(resetAt)}.`;
+    case 'daily-limit': case 'monthly-limit': return `The site's drawings are used up until ${when(resetAt)}.`;
+    case 'paused': return resetAt ? `Drawing is paused until ${when(resetAt)}.` : 'Drawing is paused for a few minutes · try again later.';
+    case 'busy': case 'duplicate': return 'Another drawing from this tab is still running · try again in a moment.';
+    case 'bad-image': case 'too-large': case 'bad-request': return 'The crop could not be sent · try again, or re-crop.';
+    case 'origin': return 'This copy of the site is not allowed to draw.';
+    case 'session': return 'Could not start a drawing session · try again.';
+    case 'failed': return 'The drawing failed and was not counted · try again.';
+    case 'unreachable': return 'The drawing service can\'t be reached right now · check the connection and try again.';
+    case 'off': return 'Drawing isn\'t set up on this copy of the site.';
+    case 'aborted': return '';
   }
 }
 

@@ -8,8 +8,10 @@ Two tools for machine knitting, chosen on the first page:
 
 Live at **https://nijatm.github.io/KnittingPixelArtEditor/**
 
-It is free and runs entirely in the browser. Your photos and patterns never leave your device: face detection
-(MediaPipe) and all image processing happen locally.
+It is free and runs in the browser. Your photos and patterns stay on your device: face detection (MediaPipe) and
+all image processing happen locally. The one exception is the portrait's Main style: pressing **draw** sends a
+square crop of the photo to the project's Cloudflare Worker, which has an image model draw it and keeps neither the
+crop nor the drawing.
 
 Nijat Mahamaliyev · Tailored Materiality Research
 
@@ -38,7 +40,12 @@ flowchart TB
 Steps in the sidebar: 00 photo, 01 frame, 02 grid, 03 style, 04 regions, 05 features, 06 background, 07 draw,
 08 parts, 09 colours, 10 export, 11 reset.
 
-- **Start from a photo**: drop, paste or choose one. The face is found, framed and turned into every style at once.
+- **Start from a photo**: drop, paste or choose one. A square crop opens, framed on the head and shoulders; move or
+  resize it, then **just crop** or **draw**. The face is found, framed and turned into every WIP style at once.
+- **Main · image-driven avatar**: **draw** sends the square crop to the Worker, where FLUX.2 klein 4B draws it in the
+  style of the team's characters; it comes back as 50 × 50 cells. **Re-crop** moves the square (free), **redraw**
+  draws it again; every drawing of the photo is kept. Each visitor has a few drawings a day, and the site has a
+  daily and a monthly total. Nothing is sent before **draw** is pressed.
 - **Start without a photo**: pick one of the team's 40 characters.
 - **Open pixel art**: PNG or BMP files open as editable cells, at their own size or enlarged.
 - **Change the parts**: hair, eyes, brows, nose, mouth, glasses and facial hair, each with a preview of every option.
@@ -130,11 +137,15 @@ before every build.
 
 ## How it works
 
-Both tools are static pages: TypeScript built with Vite, no server, no UI framework. Slow work runs in Web Workers
-so the page stays responsive.
+Both tools are static pages: TypeScript built with Vite, no UI framework. Slow work runs in Web Workers so the page
+stays responsive. The only server part is the portrait's Main drawing: a Cloudflare Worker (`server/cloudflare/`,
+see its README) with a fixed prompt, the team's characters as style references and the drawing limits; its URL is
+in `.env.production`. Without that URL (a local copy, the kiosk) Main says drawing isn't set up and everything
+else works.
 
 **Portrait**: the photo is read in the browser, MediaPipe finds 478 face points and the hair, skin and clothes
-regions, the face is framed, and a worker turns the frame into each style's cells. Hand edits are kept on their
+regions, the face is framed, and a worker turns the frame into each WIP style's cells. Main's drawing (256 px)
+becomes cells in the browser: a cell is ink when at least half of its pixels are darker than mid-grey. Hand edits are kept on their
 own layer over those cells, so changing a slider or style keeps them.
 
 **Knit Grammar**, from chart to relaxed fabric:

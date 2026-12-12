@@ -60,14 +60,22 @@ export async function serviceStatus(): Promise<ServiceStatus> {
   }
 }
 
-/** The square crop (sx, sy, side in source pixels) as an opaque 480 × 480 PNG on white. */
-export async function squarePng(src: CanvasImageSource, sx: number, sy: number, side: number): Promise<Blob> {
-  const c = new OffscreenCanvas(CROP_PX, CROP_PX), g = c.getContext('2d')!;
+/**
+ * The square crop (sx, sy, side in source pixels) as an opaque 480 × 480 PNG on white. The square may reach past
+ * the photo: only the overlap is drawn (Safari draws nothing when the source rectangle leaves the image).
+ */
+export async function squarePng(src: HTMLCanvasElement, sx: number, sy: number, side: number): Promise<Blob> {
+  const c = document.createElement('canvas');
+  c.width = c.height = CROP_PX;
+  const g = c.getContext('2d')!, k = CROP_PX / side;
   g.fillStyle = '#fff';
   g.fillRect(0, 0, CROP_PX, CROP_PX);
-  g.imageSmoothingQuality = 'high';
-  g.drawImage(src, sx, sy, side, side, 0, 0, CROP_PX, CROP_PX);
-  return c.convertToBlob({ type: 'image/png' });
+  const x0 = Math.max(0, sx), y0 = Math.max(0, sy), x1 = Math.min(src.width, sx + side), y1 = Math.min(src.height, sy + side);
+  if (x1 > x0 && y1 > y0) {
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(src, x0, y0, x1 - x0, y1 - y0, (x0 - sx) * k, (y0 - sy) * k, (x1 - x0) * k, (y1 - y0) * k);
+  }
+  return new Promise((ok, fail) => c.toBlob(b => (b ? ok(b) : fail(new Error('png'))), 'image/png'));
 }
 
 /** The Worker's base64 drawing → 50 × 50 cells (1 = ink), composited on white. */
@@ -75,7 +83,9 @@ async function cellsOf(base64: string): Promise<Uint8Array> {
   const bytes = Uint8Array.from(atob(base64), ch => ch.charCodeAt(0));
   const bmp = await createImageBitmap(new Blob([bytes]));
   if (bmp.width < CELLS || bmp.height < CELLS) throw new Error('drawing too small');
-  const c = new OffscreenCanvas(bmp.width, bmp.height), g = c.getContext('2d', { willReadFrequently: true })!;
+  const c = document.createElement('canvas'); // not OffscreenCanvas: iPhones before iOS 16.4 lack its 2D context
+  c.width = bmp.width; c.height = bmp.height;
+  const g = c.getContext('2d', { willReadFrequently: true })!;
   g.fillStyle = '#fff';
   g.fillRect(0, 0, c.width, c.height);
   g.drawImage(bmp, 0, 0);

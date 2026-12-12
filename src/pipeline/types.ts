@@ -41,7 +41,10 @@ export interface Prepared {
 }
 
 /** Gallery order is set in main.ts; the letters shown there follow that order. */
-export type StyleId = 'clean' | 'poster' | 'line' | 'tone' | 'tonal';
+// main: the image-driven avatar, drawn by the Worker from Main's square crop (never rendered in the browser's worker).
+export type StyleId = 'main' | 'clean' | 'poster' | 'line' | 'tone' | 'tonal';
+/** The styles rendered from the photo in the browser's worker. */
+export type PhotoStyle = Exclude<StyleId, 'main' | 'clean'>;
 
 export interface Features {
   eyes: boolean;

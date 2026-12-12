@@ -6,8 +6,8 @@ import * as store from './store';
 import * as exitcopy from './exitcopy';
 import { AUTO_FRAME, computeCrop, headBox, type FrameParams, type Head } from './frame';
 import { decodeImage, loadImage, photoCanvas, wireImport } from './importer';
-import { cropDialog, drawState, type CropAction, type SquareCrop } from './cropDialog';
-import { serviceStatus } from './pipeline/cloudPortrait';
+import { cropDialog, drawErrorNote, drawState, type SquareCrop } from './cropDialog';
+import { portraitService, requestDrawing, serviceStatus, squarePng, type DrawError, type DrawResult, type ServiceStatus } from './pipeline/cloudPortrait';
 import { pixelArtOf, type PixelArt } from './pixelart';
 import { GLASSES_MIN_SHARE, glassesShare } from './pipeline/glasses';
 import { OVAL, pts } from './pipeline/landmarks';
@@ -18,8 +18,9 @@ import { $, $$, Bar, check, seg, setCheck, setSeg } from './ui/controls';
 import type { FromWorker, ToWorker } from './worker';
 
 // ---------------------------------------------------------------- constants
-// Gallery order; the letter shown for a style is its place in this list.
+// Gallery order. Main (the image-driven avatar) has its own section; the WIP styles are lettered in order.
 const STYLES: { k: StyleId; key: string; t: string; d: string }[] = [
+  { k: 'main', key: 'main', t: 'Image-driven avatar', d: 'drawn by an image model from your square crop · 50×50' },
   { k: 'clean', key: 'clean', t: 'Clean avatar', d: 'the team\'s characters · parts closest to you' },
   { k: 'poster', key: 'poster', t: 'Region poster', d: 'bold shapes, each region cut separately' },
   { k: 'line', key: 'line', t: 'Line portrait', d: 'open skin, drawn contours' },
@@ -27,7 +28,8 @@ const STYLES: { k: StyleId; key: string; t: string; d: string }[] = [
   { k: 'tonal', key: 'tonal', t: 'Atkinson tonal', d: 'dithered shading, features kept' },
 ];
 const INSTANT: StyleId[] = ['clean', 'poster', 'line', 'tone', 'tonal'];
-const letter = (i: number) => String.fromCharCode(65 + i);
+const WIP = STYLES.filter(s => s.k !== 'main');
+const letter = (k: StyleId) => String.fromCharCode(65 + WIP.findIndex(s => s.k === k));
 /** Saved projects from before the avatar style named styles by their old letters; removed styles (E / ml, avatar) open as the clean avatar. */
 const OLD_IDS: Record<string, StyleId> = { A: 'poster', B: 'line', C: 'tone', D: 'tonal' };
 const savedStyle = (k: string): StyleId => { const id = OLD_IDS[k] ?? k; return STYLES.some(s => s.k === id) ? id as StyleId : 'clean'; };
@@ -63,6 +65,8 @@ const S = {
   photo: null as Photo | null,
   frame: { ...AUTO_FRAME } as FrameParams,
   square: null as SquareCrop | null,   // Main's square crop of the photo (crop dialog), in photo px
+  drawings: [] as Drawing[],           // Main's drawings of this photo, oldest first (kept with the project)
+  drawingAt: 0,                        // the one shown
   ratio: '1:1',
   W: 50,
   H: 50,
@@ -216,7 +220,7 @@ function renderOptions() {
   const box = $('#stampopts');
   if (isClean()) { renderPartOptions(box); return; }
   const kind = openKind, face = gridFace();
-  if (!kind || !face || pixels()) { box.hidden = true; markOptions(); return; }
+  if (!kind || !face || pixels() || S.style === 'main') { box.hidden = true; markOptions(); return; }
   const names = optionNames(kind);
   $('[data-stamp=glasses]').insertAdjacentElement('afterend', box); // under the rows, so opening one never moves another
   if (box.dataset.kind !== kind) {
@@ -364,6 +368,7 @@ function paintCharacters() {
 
 /** Mirror axis: the face centre (between the outer eye corners, or the clean avatar's eyes), snapped to half a cell; the grid centre otherwise. */
 function updateAxis() {
+  if (S.style === 'main') { S.ed.axis = S.W / 2; return; } // the drawing is centred on the face
   if (isClean() && S.clean && S.res.get('clean')?.W === S.W && S.res.get('clean')?.H === S.H) { S.ed.axis = Math.round((S.clean.at.axis + 0.5) * 2) / 2; return; }
   const c = crop(), lm = S.photo?.lm;
   const x = c && lm ? ((lm[2 * 33] + lm[2 * 263]) / 2 - c.x) * S.W / c.w : S.W / 2;
@@ -437,7 +442,7 @@ function applyResult(res: RenderResult) {
   if (res.prepMs) S.prepMs = res.prepMs;
   S.hairLum = res.hairLum;
   S.lenses = res.lenses;
-  if (res.clean) S.clean = res.clean;
+  if (res.clean) { S.clean = res.clean; cleanWaiters.splice(0).forEach(f => f()); }
   for (const r of res.results) S.res.set(r.style, { ...r, W: res.W, H: res.H });
   if (res.clean) updateAxis();
   paintGallery();
@@ -492,12 +497,165 @@ async function loadPhoto(file: File) {
   log(det.lm
     ? `> face found in ${Math.round(det.ms)} ms${S.photo!.glasses >= GLASSES_MIN_SHARE ? ' · glasses found, drawn as frames' : ''}`
     : '> no face found · framing the whole photo, features off');
-  if (pick.action === 'draw') startDrawing(pick.action);
+  if (pick.action === 'draw') startDrawing();
+  else status.then(noteFrom);
 }
 
-/** Main's drawing from the square crop (the Main tile comes next; for now the dialog's Draw only logs). */
-function startDrawing(_from: CropAction) {
-  log('> drawing: wired with the Main tile');
+// ---------------------------------------------------------------- Main: the image-driven avatar
+// Drawn by the Worker (server/cloudflare) from the square crop, only when Draw is pressed. Drawings of the current
+// photo are kept (a redraw never loses a good one) and saved with the project; Main is 50 × 50 cells only.
+interface Drawing { cells: Uint8Array; seed: number; square: SquareCrop; ms: number }
+const MAIN_SIZE = 50;
+const MAX_DRAWINGS = 12;   // per photo; past it the oldest goes
+let job: { photoId: number; t0: number; abort: AbortController } | null = null;
+let drawOk = portraitService; // last known: whether Draw can be pressed
+let mainNote = '';            // the Main line: what's left, or why drawing isn't possible ('' = the default)
+let jobTimer = 0;
+const cleanWaiters: (() => void)[] = [];
+const isPhoto = () => S.photo?.kind === 'photo';
+
+/** The automatic bust framing as a square (the crop dialog's start). */
+function autoSquare(p: Photo): SquareCrop {
+  const c = computeCrop(p.canvas.width, p.canvas.height, p.lm, 1, AUTO_FRAME, p.head);
+  return { x: c.x, y: c.y, side: c.w };
+}
+
+/** A new photo (or none): stop a drawing in flight and forget the old photo's drawings. */
+function resetMain() {
+  job?.abort.abort();
+  job = null;
+  clearInterval(jobTimer);
+  S.drawings = []; S.drawingAt = 0;
+  mainNote = '';
+  S.res.delete('main');
+}
+
+/** Main's result = the drawing shown; without one, Main can't stay selected. */
+function syncMain() {
+  const d = S.drawings[S.drawingAt];
+  if (d) {
+    let ink = 0;
+    for (const v of d.cells) ink += +(v === 0);
+    S.res.set('main', { style: 'main', cells: d.cells, ms: d.ms, ink: ink / d.cells.length, W: MAIN_SIZE, H: MAIN_SIZE });
+  } else {
+    S.res.delete('main');
+    if (S.style === 'main') S.style = 'clean';
+  }
+}
+
+/** Availability from the Worker → Draw enabled or not, and the line under it. */
+function noteFrom(st: ServiceStatus) {
+  const d = drawState(st);
+  drawOk = d.enabled;
+  mainNote = d.enabled ? (st.sessionLeft == null ? '' : `${plural(st.sessionLeft, 'drawing')} left today.`) : d.note;
+  paintMain();
+}
+const checkService = () => { if (portraitService) serviceStatus().then(noteFrom); };
+
+/** The clean avatar's info for the current photo (its closest character is the drawing's style reference). */
+function cleanInfo(): Promise<CleanInfo | null> {
+  if (S.clean) return Promise.resolve(S.clean);
+  return new Promise(done => {
+    const t = setTimeout(() => done(S.clean), 8000);
+    cleanWaiters.push(() => { clearTimeout(t); done(S.clean); });
+  });
+}
+
+/** Errors after which Draw stays off until the availability is checked again. */
+const STOPS: DrawError[] = ['session-limit', 'network-limit', 'network-sessions', 'daily-limit', 'monthly-limit', 'paused', 'origin', 'off'];
+
+/** One drawing of the current square (uses one of the day's drawings). Main is selected when it arrives. */
+async function startDrawing() {
+  const photo = S.photo;
+  if (!photo || photo.kind !== 'photo' || job) return;
+  const sq = S.square ?? autoSquare(photo);
+  S.square = sq;
+  const me = { photoId: photo.id, t0: performance.now(), abort: new AbortController() };
+  job = me;
+  mainNote = '';
+  clearInterval(jobTimer);
+  jobTimer = window.setInterval(paintMain, 500);
+  log('> drawing the image-driven avatar · usually 5–10 s');
+  paintGallery(); refresh();
+  const info = await cleanInfo();
+  const ask = { reference: info?.closest ?? characters[0]?.nick ?? 'sidepart', glasses: photo.glasses >= GLASSES_MIN_SHARE, facial: info?.facial ?? 'none' };
+  let r: DrawResult;
+  try { r = job === me ? await requestDrawing(await squarePng(photo.canvas, sq.x, sq.y, sq.side), ask, me.abort.signal) : { ok: false, error: 'aborted', resetAt: null }; }
+  catch { r = { ok: false, error: 'failed', resetAt: null }; }
+  if (job !== me) return; // a new photo meanwhile: this answer is dropped
+  job = null;
+  clearInterval(jobTimer);
+  if (!r.ok) {
+    mainNote = drawErrorNote(r.error, r.resetAt);
+    if (STOPS.includes(r.error)) drawOk = false;
+    log(`> no drawing · ${mainNote.charAt(0).toLowerCase()}${mainNote.slice(1).replace(/\.$/, '')}`);
+    paintGallery(); refresh();
+    return;
+  }
+  const ms = performance.now() - me.t0;
+  S.drawings.push({ cells: r.cells.map(v => 1 - v), seed: r.seed, square: { ...sq }, ms });
+  if (S.drawings.length > MAX_DRAWINGS) S.drawings.shift();
+  S.drawingAt = S.drawings.length - 1;
+  drawOk = r.left > 0;
+  mainNote = r.left > 0 ? `${plural(r.left, 'drawing')} left today.` : 'That was the last drawing for today in this tab.';
+  syncMain();
+  pickStyle('main', false);
+  log(`> image-driven avatar drawn in ${fmtMs(ms)} · ${S.drawings.length > 1 ? `drawing ${S.drawings.length} of this photo · ` : ''}${plural(r.left, 'drawing')} left today`);
+}
+
+/** Re-crop: the same dialog on the current photo. Just crop only moves the square (free); Draw also draws. */
+async function recrop() {
+  const p = S.photo;
+  if (!p || p.kind !== 'photo' || job) return;
+  const status = serviceStatus();
+  const pick = await cropDialog(p.canvas, S.square ?? autoSquare(p), { title: 'Re-crop the photo', hint: p.lm ? '' : 'No face found in this photo.', draw: status.then(drawState) });
+  if (S.photo !== p) return;
+  if (pick.action === 'cancel') { log('> re-crop cancelled'); status.then(noteFrom); return; }
+  S.square = pick.crop;
+  scheduleSave();
+  if (pick.action === 'draw') { startDrawing(); return; }
+  status.then(noteFrom);
+  log(`> square moved · ${S.drawings.length ? 'redraw' : 'draw'} uses it`);
+}
+
+/** Step through this photo's drawings. */
+function stepDrawing(dir: number) {
+  const n = S.drawings.length;
+  if (n < 2) return;
+  S.drawingAt = (S.drawingAt + dir + n) % n;
+  syncMain();
+  log(`> drawing ${S.drawingAt + 1}/${n}`);
+  if (S.style !== 'main') pickStyle('main', false);
+  else { paintGallery(); refresh(); }
+}
+
+function mainAction(a: string) {
+  if (a === 'draw') startDrawing();
+  else if (a === 'recrop') recrop();
+  else if (a === 'prev' || a === 'next') stepDrawing(a === 'prev' ? -1 : 1);
+}
+
+/** The Main card (gallery) and box (03 style): buttons, the drawing stepper, the line, the drawing veils. */
+function paintMain() {
+  const n = S.drawings.length, busy = !!job, photo = isPhoto();
+  $$<HTMLButtonElement>('button[data-main=draw]').forEach(b => {
+    b.textContent = busy ? 'drawing…' : n ? 'redraw' : 'draw';
+    b.disabled = !photo || busy || !drawOk;
+    b.classList.toggle('accent', photo && !busy && drawOk);
+  });
+  $$<HTMLButtonElement>('button[data-main=recrop]').forEach(b => (b.disabled = !photo || busy));
+  $$('[data-main=steps]').forEach(e => (e.hidden = n < 2));
+  $$('[data-bind=drawingpos]').forEach(e => (e.textContent = `${S.drawingAt + 1}/${n}`));
+  const secs = busy ? Math.round((performance.now() - job!.t0) / 1000) : 0;
+  const line = busy ? `Drawing · ${secs} s · usually 5–10 s.`
+    : !portraitService ? 'Drawing isn\'t set up on this copy of the site.'
+    : !photo ? 'Needs a photo.'
+    : mainNote || (n ? '' : 'Press draw to have it drawn from your square crop.');
+  $$('[data-bind=mainnote]').forEach(e => (e.textContent = line));
+  $$('[data-bind=drawsecs]').forEach(e => (e.textContent = `${secs} s · usually 5–10 s`));
+  $$('.tile[data-style=main] .veil').forEach(e => (e.hidden = !busy));
+  $('#drawveil').hidden = !busy || currentView() !== 'pixels';
+  $('#mainbox').hidden = !photo;
 }
 
 /** Put a photo + its detection into the app: fresh (restore = null) or reopened from the autosave. */
@@ -515,14 +673,17 @@ function startPhoto(id: number, name: string, canvas: HTMLCanvasElement, det: { 
   if (DEBUG) Object.assign(window, { __kpaeDebug: { w, h, rgba: rgba.slice(), seg: det.seg?.slice() ?? null, lm: det.lm } });
   S.photo = { kind: 'photo', id, name, canvas, lm: det.lm, head: det.lm && det.seg ? headBox(det.seg, w, h, det.lm) : null, regions, glasses, ms: det.ms };
   S.square = null; // set by the crop dialog, or by the saved settings below
+  resetMain();
   S.res.clear();
   S.lenses = null;
   S.clean = null;
   S.hairLum = -1;
   if (restore) {
     applySettings(restore.settings);
+    syncMain();
     S.ed.restore(restore.edits.W, restore.edits.H, restore.edits.cells, restore.edits.baked);
     S.ed.fit(S.W, S.H);
+    if (S.drawings.length) checkService();
   } else {
     S.frame = { ...AUTO_FRAME };
     S.look.clean = structuredClone(AUTO_CLEAN); // a new person: the clean avatar matches them afresh
@@ -555,12 +716,14 @@ function startPixels(id: number, name: string, art: PixelArt, restore: store.Sav
   paintCells(canvas, art.cells, art.W, art.H, art.palette);
   S.photo = { kind: 'pixels', id, name, canvas, lm: null, head: null, regions: [], glasses: -1, ms: 0 };
   S.square = null;
+  resetMain();
   S.res.clear();
   S.lenses = null;
   S.clean = null;
   S.hairLum = -1;
   if (restore) {
     applySettings(restore.settings);
+    syncMain();
     const e = restore.edits;
     S.ed.restore(e.W, e.H, e.cells, e.baked ?? art.cells);
     S.ed.fit(S.W, S.H);
@@ -589,12 +752,14 @@ function startBlank(id: number, restore: store.SavedState | null, fromStore = fa
   canvas.width = canvas.height = 1;
   S.photo = { kind: 'blank', id, name: 'character', canvas, lm: null, head: null, regions: [], glasses: -1, ms: 0 };
   S.square = null;
+  resetMain();
   S.res.clear();
   S.lenses = null;
   S.clean = null;
   S.hairLum = -1;
   if (restore) {
     applySettings(restore.settings);
+    syncMain();
     S.ed.restore(restore.edits.W, restore.edits.H, restore.edits.cells, restore.edits.baked);
     S.ed.fit(S.W, S.H);
   } else {
@@ -618,11 +783,13 @@ function startBlank(id: number, restore: store.SavedState | null, fromStore = fa
 }
 
 // ---------------------------------------------------------------- autosave (IndexedDB, last project only)
-const settings = () => ({ frame: S.frame, square: S.square, ratio: S.ratio, W: S.W, H: S.H, lock: S.lock, cellAspect: S.cellAspect, look: S.look, style: S.style, pal: S.pal, fmt: S.fmt, depth: S.depth });
+const settings = () => ({ frame: S.frame, square: S.square, drawings: S.drawings, drawingAt: S.drawingAt, ratio: S.ratio, W: S.W, H: S.H, lock: S.lock, cellAspect: S.cellAspect, look: S.look, style: S.style, pal: S.pal, fmt: S.fmt, depth: S.depth });
 function applySettings(v: Record<string, unknown>) {
   const s = v as ReturnType<typeof settings>;
   const clean = (s.look as Partial<Look> | undefined)?.clean;
   const pal = s.pal.map(c => { const k = OLD_PAL.indexOf(c); return k >= 0 && s.pal.every(q => OLD_PAL.includes(q)) ? DEFAULT_PAL[k] : c; });
+  const drawings = (Array.isArray(s.drawings) ? s.drawings : []).filter(d => d?.cells instanceof Uint8Array && d.cells.length === MAIN_SIZE ** 2);
+  Object.assign(S, { drawings, drawingAt: Math.max(0, Math.min(drawings.length - 1, s.drawingAt ?? drawings.length - 1)) });
   Object.assign(S, { frame: { ...AUTO_FRAME, ...s.frame }, square: s.square ?? null, ratio: s.ratio, W: s.W, H: s.H, lock: s.lock, cellAspect: s.cellAspect, style: savedStyle(s.style), pal, fmt: s.fmt ?? 'png', depth: s.depth ?? 1 });
   S.look = { ...S.look, ...s.look, features: { ...S.look.features, ...s.look.features },
     clean: { ...AUTO_CLEAN, ...clean, parts: { ...AUTO_CLEAN.parts, ...clean?.parts } } };
@@ -713,7 +880,7 @@ function drawEditor() {
   const ctx = cv.getContext('2d')!;
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(off, 0, 0, W * cw, H * ch);
-  const face = S.step === 'stamps' && !isClean() ? gridFace() : null, info = S.step === 'stamps' && isClean() ? S.clean : null;
+  const face = S.step === 'stamps' && !isClean() && S.style !== 'main' ? gridFace() : null, info = S.step === 'stamps' && isClean() ? S.clean : null;
   if (face || info) { // tappable features
     ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--ok').trim();
     ctx.setLineDash([3, 3]); ctx.lineWidth = 1;
@@ -771,20 +938,35 @@ function drawFrame() {
 }
 
 // ---------------------------------------------------------------- gallery + style list
+/** Main's buttons and line; the gallery card and the 03 style box each have a copy. */
+const MAIN_CONTROLS = `<div class="inline mainbar"><button class="btn" data-main="draw" disabled>draw</button><button class="btn" data-main="recrop" disabled>re-crop</button>`
+  + `<div class="stepper" data-main="steps" hidden><button data-main="prev" aria-label="previous drawing">‹</button><span data-bind="drawingpos">1/1</span><button data-main="next" aria-label="next drawing">›</button></div></div>`
+  + `<p class="small dim mainnote" data-bind="mainnote" aria-live="polite"></p>`;
+
 function buildGallery() {
-  const g = $('#ggrid'); g.innerHTML = '';
-  for (const [i, s] of STYLES.entries()) {
-    const t = document.createElement('button');
+  const g = $('#ggrid'), m = $('#gmain'); g.innerHTML = ''; m.innerHTML = '';
+  $('#maincontrols').innerHTML = MAIN_CONTROLS;
+  for (const s of STYLES) {
+    const main = s.k === 'main', t = document.createElement('button');
     t.className = 'tile'; t.dataset.style = s.k;
-    t.innerHTML = `<span class="n"><span>style ${letter(i)}</span><span data-ms></span></span><div class="ph wait">rendering…</div><canvas hidden></canvas><span class="t">${s.t}</span><span class="d">${s.d}</span>`;
+    const pic = `<div class="ph wait">rendering…</div><canvas hidden></canvas>`;
+    t.innerHTML = `<span class="n"><span>${main ? 'main' : `style ${letter(s.k)}`}</span><span data-ms></span></span>`
+      + (main ? `<div class="pic">${pic}<div class="veil" hidden>drawing…</div></div>` : pic) + `<span class="t">${s.t}</span><span class="d">${s.d}</span>`;
     t.onclick = () => pickStyle(s.k, true);
-    g.appendChild(t);
+    if (!main) { g.appendChild(t); continue; }
+    const card = document.createElement('div');
+    card.className = 'maincard';
+    card.append(t);
+    card.insertAdjacentHTML('beforeend', MAIN_CONTROLS);
+    m.appendChild(card);
   }
+  $$<HTMLButtonElement>('button[data-main]').forEach(b => (b.onclick = () => mainAction(b.dataset.main!)));
   const l = $('#stylelist'); l.innerHTML = '';
-  for (const [i, s] of STYLES.entries()) {
+  for (const s of STYLES) {
+    if (s.k === 'main' || s.k === WIP[0].k) l.insertAdjacentHTML('beforeend', `<div class="subhead">${s.k === 'main' ? 'MAIN' : 'WIP'}<i></i></div>`);
     const r = document.createElement('div');
     r.className = 'lrow'; r.dataset.style = s.k; r.tabIndex = 0;
-    r.innerHTML = `<span class="lnum">${letter(i)}</span><span class="left">${s.t}</span><span class="right" data-ms></span>`;
+    r.innerHTML = `<span class="lnum">${s.k === 'main' ? 'M' : letter(s.k)}</span><span class="left">${s.t}</span><span class="right" data-ms></span>`;
     r.onclick = () => pickStyle(s.k, false);
     l.appendChild(r);
   }
@@ -794,7 +976,7 @@ const plural = (n: number, word: string) => `${n.toLocaleString('en')} ${word}${
 const fmtMs = (ms: number) => (ms >= 1000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.max(1, Math.round(ms))} ms`);
 
 function paintGallery() {
-  for (const t of $$('#ggrid .tile[data-style]')) {
+  for (const t of $$('#gallery .tile[data-style]')) {
     const k = t.dataset.style as StyleId, r = S.res.get(k), cv = $('canvas', t) as HTMLCanvasElement, ph = $('.ph', t);
     t.classList.toggle('sel', k === S.style);
     ph.hidden = !!r; cv.hidden = !r;
@@ -803,24 +985,34 @@ function paintGallery() {
       const cells = r.W === S.ed.W && r.H === S.ed.H ? S.ed.overlay(r.cells) : r.cells;
       paintCells(cv, cells, r.W, r.H); cv.style.aspectRatio = `${r.W * S.cellAspect} / ${r.H}`;
     }
-    ph.style.aspectRatio = `${S.W * S.cellAspect} / ${S.H}`;
-    ph.textContent = !S.photo ? 'no photo yet' : blank() && k !== 'clean' ? 'needs a photo' : 'rendering…';
+    const main = k === 'main';
+    ph.style.aspectRatio = main ? '1 / 1' : `${S.W * S.cellAspect} / ${S.H}`;
+    ph.textContent = !S.photo ? 'no photo yet' : (blank() || pixels()) && k !== 'clean' ? 'needs a photo'
+      : !main ? 'rendering…' : job ? '' : !portraitService ? 'not set up on this copy' : 'not drawn yet';
+    if (main) ph.classList.toggle('wait', !!job);
   }
   for (const r of $$('#stylelist .lrow[data-style]')) {
     const k = r.dataset.style as StyleId, res = S.res.get(k);
     r.classList.toggle('sel', k === S.style);
     $('[data-ms]', r).textContent = res ? fmtMs(res.ms) : '';
   }
+  paintMain();
 }
 
 function pickStyle(k: StyleId, openPixels: boolean) {
   if (blank() && k !== 'clean') { log('> this style is drawn from a photo · drop one in, or stay with the clean avatar'); return; }
+  if (k === 'main' && !S.res.get('main')) { log(job ? '> still drawing · Main opens when the drawing arrives' : '> nothing drawn yet · press draw under the image-driven avatar'); return; }
   S.style = k;
+  updateAxis();
   log(S.ed.live ? `> style ${k} · ${styleInfo(k).t.toLowerCase()}${S.ed.count ? ' · edits kept' : ''}` : '> the base is baked · tick live to follow the style again');
   if (openPixels) { S.pixelsOverStyles = true; }
   if (k === 'clean' && (!CLEAN_SIZES.includes(S.W) || S.W !== S.H)) {
     setGrid(snapClean(S.W), null);
     log(`> clean avatar · grid ${S.W}×${S.H}, a size the characters are drawn at`);
+  }
+  if (k === 'main' && (S.W !== MAIN_SIZE || S.H !== MAIN_SIZE)) {
+    setGrid(MAIN_SIZE, MAIN_SIZE);
+    log(`> image-driven avatar · grid ${MAIN_SIZE}×${MAIN_SIZE}, the size it is drawn at`);
   }
   syncControls(); paintGallery(); refresh();
   if (openKind || openPart) renderOptions(); // the previews show the style picked
@@ -857,6 +1049,7 @@ function refresh() {
   setSeg($('#viewseg'), b => b.dataset.view === view); // neither is lit on the empty or frame view
   if (view === 'pixels') drawEditor();
   if (view === 'frame') drawFrame();
+  paintMain();
 
   // nav values
   const bind = (k: string, v: string) => $$(`[data-bind=${k}]`).forEach(e => (e.textContent = v));
@@ -948,7 +1141,7 @@ function refresh() {
     : pixels() && sh
     ? `imported · ${S.photo!.name} · ${cellsInk(sh)}`
     : r && sh
-    ? `${ed.live ? 'base' : 'baked'} · ${styleInfo(S.style).t.toLowerCase()} · ${sh.W}×${sh.H} · ${(sh.W * sh.H).toLocaleString('en')} cells · ${Math.round(ink / (sh.W * sh.H) * 100)}% ink · ${plural(n, 'edit')} · ${fmtMs(r.ms + S.prepMs)}`
+    ? `${ed.live ? 'base' : 'baked'} · ${styleInfo(S.style).t.toLowerCase()} · ${sh.W}×${sh.H} · ${(sh.W * sh.H).toLocaleString('en')} cells · ${Math.round(ink / (sh.W * sh.H) * 100)}% ink · ${plural(n, 'edit')} · ${fmtMs(r.ms + (S.style === 'main' ? 0 : S.prepMs))}`
     : `${S.photo ? 'rendering' : 'no photo'} · ${S.W}×${S.H} · ${(S.W * S.H).toLocaleString('en')} cells`;
 }
 
@@ -979,7 +1172,9 @@ function setGrid(W: number | null, H: number | null) {
     S.ratio = '1:1';
     S.H = n;
   }
-  const r = RATIOS[S.ratio], locked = S.lock && r;
+  const main = S.style === 'main'; // drawn at 50 × 50 only
+  if (main) { if ((W ?? MAIN_SIZE) !== MAIN_SIZE || (H ?? MAIN_SIZE) !== MAIN_SIZE) log(`> the image-driven avatar is ${MAIN_SIZE}×${MAIN_SIZE} only · pick a WIP style for other sizes`); W = H = MAIN_SIZE; S.ratio = '1:1'; }
+  const r = RATIOS[S.ratio], locked = S.lock && r && !main;
   if (W != null) { S.W = W; if (locked) S.H = Math.max(16, Math.min(300, Math.round(W * S.cellAspect * r[1] / r[0]))); }
   if (H != null) { S.H = H; if (locked) S.W = Math.max(16, Math.min(250, Math.round(H * r[0] / (r[1] * S.cellAspect)))); }
   ($('#exportname') as HTMLInputElement).value = exportBase();
