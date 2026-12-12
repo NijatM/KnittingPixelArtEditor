@@ -62,6 +62,21 @@
     </form>
   </dialog>
 
+  <!-- ============================================================ square crop (every photo import, Main's re-crop) -->
+  <dialog id="cropdlg" aria-labelledby="croptitle">
+    <div class="kicker">PHOTO · SQUARE CROP</div>
+    <div class="title" id="croptitle">Crop the photo</div>
+    <div class="dash"></div>
+    <canvas id="cropcanvas" tabindex="0" aria-label="The photo with the square crop. Drag to move it, drag a corner, scroll or pinch to resize; arrow keys move, + and − resize."></canvas>
+    <p class="note small" id="crophint" hidden></p>
+    <p class="note small" id="cropnote"></p>
+    <form method="dialog" class="inline dlgbtns">
+      <button class="btn" value="cancel">cancel</button>
+      <button class="btn" value="crop" id="cropjust">just crop</button>
+      <button class="btn" value="draw" id="cropdraw" disabled>draw</button>
+    </form>
+  </dialog>
+
   <!-- ============================================================ stage -->
   <main id="stage" data-view="empty">
     <div id="view">

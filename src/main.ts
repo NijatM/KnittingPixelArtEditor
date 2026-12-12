@@ -6,6 +6,8 @@ import * as store from './store';
 import * as exitcopy from './exitcopy';
 import { AUTO_FRAME, computeCrop, headBox, type FrameParams, type Head } from './frame';
 import { decodeImage, loadImage, photoCanvas, wireImport } from './importer';
+import { cropDialog, drawState, type CropAction, type SquareCrop } from './cropDialog';
+import { serviceStatus } from './pipeline/cloudPortrait';
 import { pixelArtOf, type PixelArt } from './pixelart';
 import { GLASSES_MIN_SHARE, glassesShare } from './pipeline/glasses';
 import { OVAL, pts } from './pipeline/landmarks';
@@ -60,6 +62,7 @@ interface Photo {
 const S = {
   photo: null as Photo | null,
   frame: { ...AUTO_FRAME } as FrameParams,
+  square: null as SquareCrop | null,   // Main's square crop of the photo (crop dialog), in photo px
   ratio: '1:1',
   W: 50,
   H: 50,
@@ -464,15 +467,37 @@ async function loadPhoto(file: File) {
     return;
   }
   const canvas = photoCanvas(img);
+  const status = serviceStatus(); // asked while the face is found, for the dialog's Draw button
 
   log(detectorsReady ? '> finding the face…' : '> loading the face models (first photo only)…');
   let det: Awaited<ReturnType<typeof detect>>;
   try { det = await detect(canvas); }
   catch (err) { det = { lm: null, seg: null, ms: 0 }; log(`> face models failed to load (${err instanceof Error ? err.message : err}) · using the photo as is`); }
+
+  // Every photo opens the square crop dialog at the automatic bust framing; nothing draws until Draw is pressed.
+  const { width: w, height: h } = canvas;
+  const head = det.lm && det.seg ? headBox(det.seg, w, h, det.lm) : null;
+  const auto = computeCrop(w, h, det.lm, 1, AUTO_FRAME, head);
+  log('> crop the photo');
+  const pick = await cropDialog(canvas, { x: auto.x, y: auto.y, side: auto.w }, {
+    title: 'Crop the photo',
+    hint: det.lm ? '' : 'No face found · the square starts in the middle of the photo.',
+    draw: status.then(drawState),
+  });
+  if (pick.action === 'cancel') { log(S.photo ? '> import cancelled · the open portrait is unchanged' : '> import cancelled'); return; }
+
   startPhoto(Date.now(), name, canvas, det, null);
+  S.square = pick.crop;
+  scheduleSave();
   log(det.lm
     ? `> face found in ${Math.round(det.ms)} ms${S.photo!.glasses >= GLASSES_MIN_SHARE ? ' · glasses found, drawn as frames' : ''}`
     : '> no face found · framing the whole photo, features off');
+  if (pick.action === 'draw') startDrawing(pick.action);
+}
+
+/** Main's drawing from the square crop (the Main tile comes next; for now the dialog's Draw only logs). */
+function startDrawing(_from: CropAction) {
+  log('> drawing: wired with the Main tile');
 }
 
 /** Put a photo + its detection into the app: fresh (restore = null) or reopened from the autosave. */
@@ -489,6 +514,7 @@ function startPhoto(id: number, name: string, canvas: HTMLCanvasElement, det: { 
   }
   if (DEBUG) Object.assign(window, { __kpaeDebug: { w, h, rgba: rgba.slice(), seg: det.seg?.slice() ?? null, lm: det.lm } });
   S.photo = { kind: 'photo', id, name, canvas, lm: det.lm, head: det.lm && det.seg ? headBox(det.seg, w, h, det.lm) : null, regions, glasses, ms: det.ms };
+  S.square = null; // set by the crop dialog, or by the saved settings below
   S.res.clear();
   S.lenses = null;
   S.clean = null;
@@ -528,6 +554,7 @@ function startPixels(id: number, name: string, art: PixelArt, restore: store.Sav
   const canvas = document.createElement('canvas');
   paintCells(canvas, art.cells, art.W, art.H, art.palette);
   S.photo = { kind: 'pixels', id, name, canvas, lm: null, head: null, regions: [], glasses: -1, ms: 0 };
+  S.square = null;
   S.res.clear();
   S.lenses = null;
   S.clean = null;
@@ -561,6 +588,7 @@ function startBlank(id: number, restore: store.SavedState | null, fromStore = fa
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 1;
   S.photo = { kind: 'blank', id, name: 'character', canvas, lm: null, head: null, regions: [], glasses: -1, ms: 0 };
+  S.square = null;
   S.res.clear();
   S.lenses = null;
   S.clean = null;
@@ -590,12 +618,12 @@ function startBlank(id: number, restore: store.SavedState | null, fromStore = fa
 }
 
 // ---------------------------------------------------------------- autosave (IndexedDB, last project only)
-const settings = () => ({ frame: S.frame, ratio: S.ratio, W: S.W, H: S.H, lock: S.lock, cellAspect: S.cellAspect, look: S.look, style: S.style, pal: S.pal, fmt: S.fmt, depth: S.depth });
+const settings = () => ({ frame: S.frame, square: S.square, ratio: S.ratio, W: S.W, H: S.H, lock: S.lock, cellAspect: S.cellAspect, look: S.look, style: S.style, pal: S.pal, fmt: S.fmt, depth: S.depth });
 function applySettings(v: Record<string, unknown>) {
   const s = v as ReturnType<typeof settings>;
   const clean = (s.look as Partial<Look> | undefined)?.clean;
   const pal = s.pal.map(c => { const k = OLD_PAL.indexOf(c); return k >= 0 && s.pal.every(q => OLD_PAL.includes(q)) ? DEFAULT_PAL[k] : c; });
-  Object.assign(S, { frame: { ...AUTO_FRAME, ...s.frame }, ratio: s.ratio, W: s.W, H: s.H, lock: s.lock, cellAspect: s.cellAspect, style: savedStyle(s.style), pal, fmt: s.fmt ?? 'png', depth: s.depth ?? 1 });
+  Object.assign(S, { frame: { ...AUTO_FRAME, ...s.frame }, square: s.square ?? null, ratio: s.ratio, W: s.W, H: s.H, lock: s.lock, cellAspect: s.cellAspect, style: savedStyle(s.style), pal, fmt: s.fmt ?? 'png', depth: s.depth ?? 1 });
   S.look = { ...S.look, ...s.look, features: { ...S.look.features, ...s.look.features },
     clean: { ...AUTO_CLEAN, ...clean, parts: { ...AUTO_CLEAN.parts, ...clean?.parts } } };
   // Stamps are kept by name (older projects saved list positions).
