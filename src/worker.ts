@@ -1,9 +1,6 @@
-// Processing worker: holds the photo, caches the prepared frame, renders styles on request.
-// Two instances run this file: one for the instant styles, one for the ML lines style, so a slow model
-// run never holds up the sliders. The clean avatar needs no photo (it is put together from the team's art; the
+// Processing worker: holds the photo, caches the prepared frame, renders styles on request. The clean avatar needs no photo (it is put together from the team's art; the
 // photo only picks the parts), so it also renders before one is loaded.
 import { cleanAvatar, cleanSize, loadLibrary, photoMatch, type CleanInfo, type Match } from './pipeline/clean';
-import { lineMap, type LineMap } from './pipeline/ml';
 import { prepare } from './pipeline/prep';
 import { renderStyles } from './pipeline/styles';
 import type { Look, Prepared, RenderRequest, RenderResult, Source, StyleId, StyleResult } from './pipeline/types';
@@ -14,12 +11,10 @@ export type ToWorker = { type: 'source'; source: Source | null } | { type: 'rend
 export type FromWorker =
   | { type: 'result'; res: RenderResult }
   | { type: 'variants'; id: number; W: number; H: number; cells: Uint8Array[] }
-  | { type: 'error'; id: number; message: string }
-  | { type: 'progress'; id: number; text: string };
+  | { type: 'error'; id: number; message: string };
 
 let src: Source | null = null;
 let cache: { key: string; prep: Prepared } | null = null;
-let lines: { key: string; map: LineMap } | null = null;
 let match: { prep: Prepared; glasses: boolean; m: Match } | null = null;
 
 const reply = (m: FromWorker, transfer: Transferable[] = []) => postMessage(m, { transfer });
@@ -28,21 +23,13 @@ const fetchJson = (path: string) => fetch(new URL(path, new URL(import.meta.env.
   return r.json();
 });
 
-/** The prepared frame (cached per crop + grid) and, for ML lines, the line map (cached per crop + width). */
-async function inputs(req: RenderRequest) {
-  if (!src) return { prep: null, prepMs: 0, modelMs: 0 };
+/** The prepared frame, cached per crop + grid. */
+function inputs(req: RenderRequest) {
+  if (!src) return { prep: null, prepMs: 0 };
   const key = JSON.stringify([req.crop, req.W, req.H]);
-  let prepMs = 0, modelMs = 0, map: LineMap | undefined;
+  let prepMs = 0;
   if (cache?.key !== key) { cache = { key, prep: prepare(src, req.crop, req.W, req.H) }; prepMs = cache.prep.ms; }
-  if (req.styles.includes('ml')) {
-    const keepBg = req.look.background === 'photo', lkey = JSON.stringify([req.crop, req.W, keepBg]);
-    if (lines?.key !== lkey) {
-      const m = await lineMap(src, req.crop, req.W, keepBg, text => reply({ type: 'progress', id: req.id, text }));
-      lines = { key: lkey, map: m }; modelMs = m.ms;
-    }
-    map = lines.map;
-  }
-  return { prep: cache.prep, map, prepMs, modelMs };
+  return { prep: cache.prep, prepMs };
 }
 
 /** The clean avatar for a look (the photo's measures are kept per prepared frame). */
@@ -56,10 +43,9 @@ async function clean(req: RenderRequest, look: Look, prep: Prepared | null): Pro
 }
 
 async function renderAll(req: RenderRequest, look: Look) {
-  const { prep, map, prepMs, modelMs } = await inputs(req);
+  const { prep, prepMs } = inputs(req);
   const others = prep ? req.styles.filter((s): s is Exclude<StyleId, 'clean'> => s !== 'clean') : [];
-  const results = prep ? renderStyles(prep, others, look, map) : [];
-  for (const r of results) if (r.style === 'ml') r.ms += modelMs;
+  const results = prep ? renderStyles(prep, others, look) : [];
   let info: CleanInfo | null = null;
   if (req.styles.includes('clean')) { const c = await clean(req, look, prep); results.unshift(c.r); info = c.info; }
   return { prep, prepMs, results, info };
@@ -79,7 +65,7 @@ async function variants({ id, req, looks }: VariantsRequest) {
 
 onmessage = (e: MessageEvent<ToWorker>) => {
   const m = e.data, fail = (id: number) => (err: unknown) => reply({ type: 'error', id, message: err instanceof Error ? err.message : String(err) });
-  if (m.type === 'source') { src = m.source; cache = null; lines = null; match = null; return; }
+  if (m.type === 'source') { src = m.source; cache = null; match = null; return; }
   if (m.type === 'variants') { variants(m.v).catch(fail(-m.v.id)); return; }
   render(m.req).catch(fail(m.req.id));
 };

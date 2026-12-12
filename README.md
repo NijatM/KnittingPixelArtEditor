@@ -21,7 +21,7 @@ flowchart TB
   first --> G
   subgraph P["Knitting Pixel Portrait"]
     direction LR
-    pin["photo, one of the<br/>40 characters,<br/>or pixel art"] --> pst["styles A–G"] --> ped["edit by hand"] --> pex["PNG · BMP · SVG"]
+    pin["photo, one of the<br/>40 characters,<br/>or pixel art"] --> pst["styles A–E"] --> ped["edit by hand"] --> pex["PNG · BMP · SVG"]
   end
   subgraph G["Knit Grammar"]
     direction LR
@@ -53,12 +53,10 @@ Steps in the sidebar: 00 photo, 01 frame, 02 grid, 03 style, 04 regions, 05 feat
 | | Style | What it does |
 |---|---|---|
 | A | **Clean avatar** (default) | Built from the team's 40 characters, not traced from the photo. *Custom* uses the hair closest to yours and that character's face, swapping in glasses, facial hair, closed eyes or a grin when your photo shows them. *Prebuilt* shows one character exactly as drawn. Sizes: 25, 50, 72, 80, 96 or 128 stitches square. |
-| B | Image-driven avatar | Traced from the photo: paper face, solid hair, drawn features. |
-| C | Region poster | Bold shapes, each region cut separately. |
-| D | Line portrait | Open skin, drawn contours. |
-| E | Tone patterns | Paper, 50 %, 75 % and ink. |
-| F | Atkinson tonal | Dithered shading, features kept. |
-| G | ML lines | Lines drawn by a model (Informative Drawings, MIT licence; a 15 MB download on first use). |
+| B | Region poster | Bold shapes, each region cut separately. |
+| C | Line portrait | Open skin, drawn contours. |
+| D | Tone patterns | Paper, 50 %, 75 % and ink. |
+| E | Atkinson tonal | Dithered shading, features kept. |
 
 ## Knit Grammar
 
@@ -206,8 +204,7 @@ npm run build && python3 tools/nfc/taxonomy_reader.py kiosk   # the exhibition k
 | Framing | `src/frame.ts` |
 | Photo preparation (crop, tone, regions, even light) | `src/pipeline/prep.ts`, `src/pipeline/light.ts`, `src/pipeline/raster.ts` |
 | Clean avatar: part library, matching, composing | `scripts/build-avatar-library.py`, `public/avatars/`, `src/pipeline/clean.ts` |
-| Image-driven avatar and the photo styles | `src/pipeline/avatar.ts`, `styles.ts`, `stamps.ts`, `features.ts` |
-| ML lines | `src/pipeline/ml.ts`, `scripts/convert-informative-drawings.py`, `public/models/` |
+| The photo styles | `src/pipeline/styles.ts`, `stamps.ts`, `features.ts` (`avatar.ts`: face measures for the clean avatar) |
 | Rendering off the main thread | `src/worker.ts` |
 | Editor | `src/editor.ts` |
 | Export | `src/export.ts` |

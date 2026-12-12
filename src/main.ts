@@ -9,7 +9,6 @@ import { decodeImage, loadImage, photoCanvas, wireImport } from './importer';
 import { pixelArtOf, type PixelArt } from './pixelart';
 import { GLASSES_MIN_SHARE, glassesShare } from './pipeline/glasses';
 import { OVAL, pts } from './pipeline/landmarks';
-import { avatarAuto } from './pipeline/avatar';
 import { AUTO_CLEAN, CLEAN_PARTS, CLEAN_SIZES, cleanSize, type CleanInfo, type CleanPart } from './pipeline/clean';
 import { AUTO_STAMPS, STAMPS, STAMP_KINDS, autoVariant, hitBoxes, stampName, type Face, type StampKind } from './pipeline/stamps';
 import { SEG, type Crop, type Features, type Lens, type Look, type RenderResult, type StyleId, type StyleResult } from './pipeline/types';
@@ -20,20 +19,16 @@ import type { FromWorker, ToWorker } from './worker';
 // Gallery order; the letter shown for a style is its place in this list.
 const STYLES: { k: StyleId; key: string; t: string; d: string }[] = [
   { k: 'clean', key: 'clean', t: 'Clean avatar', d: 'the team\'s characters · parts closest to you' },
-  { k: 'avatar', key: 'image-driven', t: 'Image-driven avatar', d: 'traced from the photo · drawn features' },
   { k: 'poster', key: 'poster', t: 'Region poster', d: 'bold shapes, each region cut separately' },
   { k: 'line', key: 'line', t: 'Line portrait', d: 'open skin, drawn contours' },
   { k: 'tone', key: '4-tone', t: 'Tone patterns', d: 'paper · 50 · 75 · ink' },
   { k: 'tonal', key: 'tonal', t: 'Atkinson tonal', d: 'dithered shading, features kept' },
-  { k: 'ml', key: 'ml lines', t: 'ML lines', d: 'Informative Drawings (MIT) · drawn by a model' },
 ];
-const INSTANT: StyleId[] = ['clean', 'avatar', 'poster', 'line', 'tone', 'tonal'];
-const LATER = [
-  { t: 'U²-Net portrait', d: 'non-commercial model', ph: '176 MB · not loaded', tag: 'v2' },
-];
+const INSTANT: StyleId[] = ['clean', 'poster', 'line', 'tone', 'tonal'];
 const letter = (i: number) => String.fromCharCode(65 + i);
-/** Saved projects from before the avatar style named styles by their old letters ('avatar' is now the image-driven avatar). */
-const OLD_IDS: Record<string, StyleId> = { A: 'poster', B: 'line', C: 'tone', D: 'tonal', E: 'ml' };
+/** Saved projects from before the avatar style named styles by their old letters; removed styles (E / ml, avatar) open as the clean avatar. */
+const OLD_IDS: Record<string, StyleId> = { A: 'poster', B: 'line', C: 'tone', D: 'tonal' };
+const savedStyle = (k: string): StyleId => { const id = OLD_IDS[k] ?? k; return STYLES.some(s => s.k === id) ? id as StyleId : 'clean'; };
 const RATIOS: Record<string, [number, number]> = { '1:1': [1, 1], '4:5': [4, 5], '3:4': [3, 4], '2:3': [2, 3] };
 // Binary black and white: what the editor shows is what the files hold (1-bit PNG / BMP of pure #000 and #fff).
 const DEFAULT_PAL = ['#000000', '#ffffff'];
@@ -70,7 +65,7 @@ const S = {
   H: 50,
   lock: true,
   cellAspect: 1,
-  look: { skin: 0.5, evenLight: 0.8, hair: 0.5, clothes: 0.5, cleanup: 2, lineWeight: 1, hairMode: 'auto', background: 'white', bgDensity: 0.25, features: { ...DEFAULT_FEATURES }, stamps: { ...AUTO_STAMPS }, clean: structuredClone(AUTO_CLEAN) } as Look,
+  look: { skin: 0.5, evenLight: 0.8, hair: 0.5, clothes: 0.5, cleanup: 2, hairMode: 'auto', background: 'white', bgDensity: 0.25, features: { ...DEFAULT_FEATURES }, stamps: { ...AUTO_STAMPS }, clean: structuredClone(AUTO_CLEAN) } as Look,
   style: 'clean' as StyleId,
   pal: [...DEFAULT_PAL],
   step: 'photo' as Step,
@@ -80,7 +75,6 @@ const S = {
   hairLum: -1,                         // measured hair lightness of the current frame (from the worker)
   lenses: null as Lens[] | null,       // glasses lenses measured in the current frame (from the worker)
   clean: null as CleanInfo | null,     // what the clean avatar picked and offers (from the worker)
-  mlNote: '',                          // what ML lines is doing while it has no result yet
   zoom: 0,
   grid: false,
   ed: new Editor(),
@@ -121,9 +115,8 @@ function gridFace(): Face | null {
 }
 const FEATURE_OF: Record<StampKind, keyof Features> = { eyes: 'eyes', brows: 'brows', mouth: 'mouth', nose: 'nostrils', glasses: 'glasses' };
 
-/** The shape "auto" draws: the avatar picks its own, the other styles one per face and size ('' = none). */
-const autoName = (kind: StampKind, face: Face) =>
-  (S.style === 'avatar' ? avatarAuto(kind, face, S.look.features.glasses) : autoVariant(kind, face)) || 'none';
+/** The shape "auto" draws: one per face and size ('' = none). */
+const autoName = (kind: StampKind, face: Face) => autoVariant(kind, face) || 'none';
 
 /** Where a feature stands in its stepper: 0 auto, 1..n a variant, n + 1 off (the switch in 05 Features). */
 function stampPos(kind: StampKind) {
@@ -238,7 +231,7 @@ function renderOptions() {
       look.stamps[kind] = name ?? '';
       return look;
     });
-    (S.style === 'ml' ? ml : instant).variants(S.style, looks, r => {
+    instant.variants(S.style, looks, r => {
       if (openKind !== kind || r.W !== S.W || r.H !== S.H || isClean()) return;
       paintPreviews(box, r.cells, r.W, c);
     });
@@ -386,10 +379,9 @@ class Renderer {
   private previews = new Map<number, (r: { W: number; H: number; cells: Uint8Array[] }) => void>();
   private nextPreview = 1;
 
-  constructor(private styles: StyleId[], onResult: (r: RenderResult) => void, onProgress: (t: string) => void, onError: (m: string) => void = () => {}) {
+  constructor(private styles: StyleId[], onResult: (r: RenderResult) => void, onError: (m: string) => void = () => {}) {
     this.worker.onmessage = (e: MessageEvent<FromWorker>) => {
       const m = e.data;
-      if (m.type === 'progress') { if (m.id >= this.firstValid) onProgress(m.text); return; }
       // Option previews answer on their own (error ids are negative) and never hold up the renders.
       if (m.type === 'variants') { this.previews.get(m.id)?.(m); this.previews.delete(m.id); return; }
       if (m.type === 'error' && m.id < 0) { this.previews.delete(-m.id); return; }
@@ -445,18 +437,15 @@ function applyResult(res: RenderResult) {
   if (res.clean) S.clean = res.clean;
   for (const r of res.results) S.res.set(r.style, { ...r, W: res.W, H: res.H });
   if (res.clean) updateAxis();
-  if (res.results.some(r => r.style === 'ml')) S.mlNote = '';
   paintGallery();
   refresh();
   if ((openKind || openPart) && S.step === 'stamps' && res.results.some(r => r.style === S.style)) renderOptions();
   if (res.clean) { paintCharacters(); refresh(); }
 }
-const instant = new Renderer(INSTANT, applyResult, () => {});
-const ml = new Renderer(['ml'], applyResult, t => { S.mlNote = t; paintGallery(); refresh(); }, // shown in the ML tile + status
-  () => { if (!S.res.has('ml')) { S.mlNote = 'could not load the line model'; paintGallery(); } });
+const instant = new Renderer(INSTANT, applyResult);
 
 function scheduleRender() {
-  if (!raf && !pixels()) raf = requestAnimationFrame(() => { raf = 0; instant.render(); if (!blank()) ml.render(); });
+  if (!raf && !pixels()) raf = requestAnimationFrame(() => { raf = 0; instant.render(); });
 }
 
 // ---------------------------------------------------------------- photo
@@ -503,7 +492,6 @@ function startPhoto(id: number, name: string, canvas: HTMLCanvasElement, det: { 
   S.res.clear();
   S.lenses = null;
   S.clean = null;
-  S.mlNote = '';
   S.hairLum = -1;
   if (restore) {
     applySettings(restore.settings);
@@ -522,7 +510,6 @@ function startPhoto(id: number, name: string, canvas: HTMLCanvasElement, det: { 
     }, 'image/png');
   }
   updateAxis();
-  ml.source({ type: 'source', source: { w, h, rgba: rgba.slice(), seg: det.seg?.slice() ?? null, lm: det.lm } });
   instant.source({ type: 'source', source: { w, h, rgba, seg: det.seg, lm: det.lm } }, [rgba.buffer, ...(det.seg ? [det.seg.buffer] : [])]);
 
   ($('#exportname') as HTMLInputElement).value = exportBase();
@@ -544,7 +531,6 @@ function startPixels(id: number, name: string, art: PixelArt, restore: store.Sav
   S.res.clear();
   S.lenses = null;
   S.clean = null;
-  S.mlNote = '';
   S.hairLum = -1;
   if (restore) {
     applySettings(restore.settings);
@@ -578,7 +564,6 @@ function startBlank(id: number, restore: store.SavedState | null, fromStore = fa
   S.res.clear();
   S.lenses = null;
   S.clean = null;
-  S.mlNote = '';
   S.hairLum = -1;
   if (restore) {
     applySettings(restore.settings);
@@ -595,7 +580,6 @@ function startBlank(id: number, restore: store.SavedState | null, fromStore = fa
     canvas.toBlob(png => {
       if (png && !resetting) store.savePhoto({ kind: 'blank', id, name: 'character', png, lm: null, seg: null, regions: [], glasses: -1, ms: 0 }).then(() => scheduleSave(), storeFailed);
     }, 'image/png');
-  ml.source({ type: 'source', source: null });
   instant.source({ type: 'source', source: null });
   ($('#exportname') as HTMLInputElement).value = exportBase();
   drawThumb();
@@ -611,7 +595,7 @@ function applySettings(v: Record<string, unknown>) {
   const s = v as ReturnType<typeof settings>;
   const clean = (s.look as Partial<Look> | undefined)?.clean;
   const pal = s.pal.map(c => { const k = OLD_PAL.indexOf(c); return k >= 0 && s.pal.every(q => OLD_PAL.includes(q)) ? DEFAULT_PAL[k] : c; });
-  Object.assign(S, { frame: { ...AUTO_FRAME, ...s.frame }, ratio: s.ratio, W: s.W, H: s.H, lock: s.lock, cellAspect: s.cellAspect, style: OLD_IDS[s.style] ?? s.style, pal, fmt: s.fmt ?? 'png', depth: s.depth ?? 1 });
+  Object.assign(S, { frame: { ...AUTO_FRAME, ...s.frame }, ratio: s.ratio, W: s.W, H: s.H, lock: s.lock, cellAspect: s.cellAspect, style: savedStyle(s.style), pal, fmt: s.fmt ?? 'png', depth: s.depth ?? 1 });
   S.look = { ...S.look, ...s.look, features: { ...S.look.features, ...s.look.features },
     clean: { ...AUTO_CLEAN, ...clean, parts: { ...AUTO_CLEAN.parts, ...clean?.parts } } };
   // Stamps are kept by name (older projects saved list positions).
@@ -768,24 +752,12 @@ function buildGallery() {
     t.onclick = () => pickStyle(s.k, true);
     g.appendChild(t);
   }
-  for (const [i, s] of LATER.entries()) {
-    const d = document.createElement('div');
-    d.className = 'tile is-draft';
-    d.innerHTML = `<span class="n"><span>style ${letter(STYLES.length + i)}</span><span>${s.tag}</span></span><div class="ph">${s.ph}</div><span class="t">${s.t}</span><span class="d">${s.d}</span>`;
-    g.appendChild(d);
-  }
   const l = $('#stylelist'); l.innerHTML = '';
   for (const [i, s] of STYLES.entries()) {
     const r = document.createElement('div');
     r.className = 'lrow'; r.dataset.style = s.k; r.tabIndex = 0;
     r.innerHTML = `<span class="lnum">${letter(i)}</span><span class="left">${s.t}</span><span class="right" data-ms></span>`;
     r.onclick = () => pickStyle(s.k, false);
-    l.appendChild(r);
-  }
-  for (const [i, s] of LATER.entries()) {
-    const r = document.createElement('div');
-    r.className = 'lrow faint';
-    r.innerHTML = `<span class="lnum">${letter(STYLES.length + i)}</span><span class="left">${s.t}</span><span class="right">${s.tag}</span>`;
     l.appendChild(r);
   }
 }
@@ -804,7 +776,7 @@ function paintGallery() {
       paintCells(cv, cells, r.W, r.H); cv.style.aspectRatio = `${r.W * S.cellAspect} / ${r.H}`;
     }
     ph.style.aspectRatio = `${S.W * S.cellAspect} / ${S.H}`;
-    ph.textContent = !S.photo ? 'no photo yet' : blank() && k !== 'clean' ? 'needs a photo' : k === 'ml' && S.mlNote ? S.mlNote : 'rendering…';
+    ph.textContent = !S.photo ? 'no photo yet' : blank() && k !== 'clean' ? 'needs a photo' : 'rendering…';
   }
   for (const r of $$('#stylelist .lrow[data-style]')) {
     const k = r.dataset.style as StyleId, res = S.res.get(k);
@@ -882,7 +854,7 @@ function refresh() {
     if (on && v) picked++;
     $(`[data-stamp=${kind}] .stepper span`).textContent = !on ? 'off'
       : v ? `${stampPos(kind)}/${n} · ${v}`
-      : `auto · ${face ? autoName(kind, face) : '—'}${S.style === 'ml' && (kind === 'mouth' || kind === 'nose') ? ' · model' : ''}`;
+      : `auto · ${face ? autoName(kind, face) : '—'}`;
   }
   const cl = S.look.clean, set = CLEAN_PARTS.filter(k => cl.parts[k]).length;
   bind('stamps', isClean() ? (cl.mode === 'prebuilt' ? `prebuilt · ${cl.character || S.clean?.character || 'closest'}` : set ? `${set} picked` : 'auto') : picked ? `${picked} picked` : 'auto');
@@ -948,8 +920,8 @@ function refresh() {
     : pixels() && sh
     ? `imported · ${S.photo!.name} · ${cellsInk(sh)}`
     : r && sh
-    ? `${ed.live ? 'base' : 'baked'} · ${styleInfo(S.style).t.toLowerCase()} · ${sh.W}×${sh.H} · ${(sh.W * sh.H).toLocaleString('en')} cells · ${Math.round(ink / (sh.W * sh.H) * 100)}% ink · ${plural(n, 'edit')} · ${fmtMs(r.ms + (r.style === 'ml' ? 0 : S.prepMs))}`
-    : `${S.photo ? (S.style === 'ml' && S.mlNote ? S.mlNote : 'rendering') : 'no photo'} · ${S.W}×${S.H} · ${(S.W * S.H).toLocaleString('en')} cells`;
+    ? `${ed.live ? 'base' : 'baked'} · ${styleInfo(S.style).t.toLowerCase()} · ${sh.W}×${sh.H} · ${(sh.W * sh.H).toLocaleString('en')} cells · ${Math.round(ink / (sh.W * sh.H) * 100)}% ink · ${plural(n, 'edit')} · ${fmtMs(r.ms + S.prepMs)}`
+    : `${S.photo ? 'rendering' : 'no photo'} · ${S.W}×${S.H} · ${(S.W * S.H).toLocaleString('en')} cells`;
 }
 
 // ---------------------------------------------------------------- controls
@@ -960,7 +932,6 @@ const bars = {
   w: new Bar($('#bar-w'), { min: 16, max: 250, value: 64, step: 1, fmt: v => `${v} st`, onInput: v => setGrid(v, null) }),
   h: new Bar($('#bar-h'), { min: 16, max: 300, value: 80, step: 1, fmt: v => `${v} st`, onInput: v => setGrid(null, v) }),
   cell: new Bar($('#bar-cell'), { min: 0.5, max: 1.5, value: 1, step: 0.01, fmt: fmt2, onInput: v => { S.cellAspect = v; setGrid(S.W, null); } }),
-  lineWeight: new Bar($('#bar-lineweight'), { min: 0.5, max: 2, value: 1, step: 0.05, fmt: v => `${v.toFixed(2)}×`, onInput: v => { S.look.lineWeight = v; lookChanged(); } }),
   cleanup: new Bar($('#bar-cleanup'), { min: 0, max: 4, value: 2, step: 1, fmt: v => String(v), onInput: v => { S.look.cleanup = v; lookChanged(); } }),
   skin: new Bar($('#bar-skin'), { min: 0, max: 1, value: 0.5, step: 0.01, fmt: fmt2, onInput: v => { S.look.skin = v; lookChanged(); } }),
   light: new Bar($('#bar-light'), { min: 0, max: 1, value: 0.8, step: 0.05, fmt: fmt2, onInput: v => { S.look.evenLight = v; lookChanged(); } }),
@@ -993,7 +964,7 @@ function setGrid(W: number | null, H: number | null) {
 
 function syncControls() {
   bars.framing.set(S.frame.framing); bars.vertical.set(S.frame.oy);
-  bars.w.set(S.W); bars.h.set(S.H); bars.cell.set(S.cellAspect); bars.cleanup.set(S.look.cleanup); bars.lineWeight.set(S.look.lineWeight);
+  bars.w.set(S.W); bars.h.set(S.H); bars.cell.set(S.cellAspect); bars.cleanup.set(S.look.cleanup);
   bars.skin.set(S.look.skin); bars.light.set(S.look.evenLight); bars.hair.set(S.look.hair); bars.clothes.set(S.look.clothes); bars.bg.set(S.look.bgDensity);
   $('#bgdensity-row').classList.toggle('off', S.look.background === 'white' || S.look.background === 'black');
   setSeg($('#ratioseg'), b => b.dataset.ratio === S.ratio);
