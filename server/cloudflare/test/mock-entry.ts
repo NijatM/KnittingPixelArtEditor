@@ -3,8 +3,14 @@
 // style reference itself as the "drawing" (a real 384 px portrait for the page's converter).
 import worker from '../src/index';
 import type { Env } from '../src/env';
+import { PortraitQuota as Quota } from '../src/quota';
 
-export { PortraitQuota } from '../src/quota';
+export class PortraitQuota extends Quota {
+  /** Test only: drawings on an earlier UTC day, for the 31-day cap. */
+  seedDay(day: string, drawings: number) {
+    this.sql.exec('INSERT INTO days (day, drawings) VALUES (?, ?) ON CONFLICT (day) DO UPDATE SET drawings = excluded.drawings', day, drawings);
+  }
+}
 
 type Mode = 'ok' | 'slow' | 'fail' | 'exhausted';
 let mode: Mode = 'ok';
@@ -31,6 +37,12 @@ export default {
     const url = new URL(req.url);
     if (url.pathname === '/__mock/mode') { mode = url.searchParams.get('m') as Mode; return new Response('ok'); }
     if (url.pathname === '/__mock/last') return Response.json(last);
+    if (url.pathname === '/__mock/seed') {
+      const day = new Date(Date.now() - Number(url.searchParams.get('ago')) * 24 * 3600e3).toISOString().slice(0, 10);
+      const stub = env.QUOTA.get(env.QUOTA.idFromName('global')) as unknown as DurableObjectStub<PortraitQuota>;
+      await stub.seedDay(day, Number(url.searchParams.get('n')));
+      return new Response('ok');
+    }
     return worker.fetch(req, { ...env, AI: fakeAI as unknown as Ai }, ctx);
   },
 } satisfies ExportedHandler<Env>;

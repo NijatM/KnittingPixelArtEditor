@@ -1,5 +1,5 @@
 // Local tests for the Worker (`npm test`): starts `wrangler dev` with wrangler.test.jsonc (fake model, low caps,
-// fresh local storage) and checks sessions, validation, caps, duplicates, parallel clicks and failures.
+// fresh local storage) and checks sessions, validation, caps (daily and 31-day), duplicates, parallel clicks and failures.
 // Needs no Cloudflare account and makes no model calls.
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync, statSync } from 'node:fs';
@@ -43,6 +43,8 @@ const draw = (token, id, over = {}, body = PHOTO, ip) => call('/v1/portraits', {
 });
 const session = async ip => (await call('/v1/session', { method: 'POST', ip })).json?.token;
 const mode = m => fetch(`${BASE}/__mock/mode?m=${m}`);
+const seed = (ago, n) => fetch(`${BASE}/__mock/seed?ago=${ago}&n=${n}`);
+const utcMidnight = daysAhead => new Date(Date.parse(new Date().toISOString().slice(0, 10)) + daysAhead * 24 * 3600e3).toISOString();
 
 async function withServer(run) {
   const state = mkdtempSync(join(tmpdir(), 'portrait-test-'));
@@ -68,7 +70,8 @@ await withServer(async () => {
   check('preflight → 204 with CORS', pre.status === 204 && pre.headers.get('access-control-allow-origin') === ORIGIN
     && pre.headers.get('access-control-allow-headers').includes('X-Request-Id'), pre.status);
   let s = await call('/v1/status');
-  check('status open, 6 left today, no session', s.json?.state === 'open' && s.json.dayLeft === 6 && s.json.sessionLeft === null
+  check('status open, 6 left today, 10 in 31 days, no session', s.json?.state === 'open' && s.json.dayLeft === 6
+    && s.json.monthLeft === 10 && s.json.sessionLeft === null
     && s.headers.get('cache-control') === 'no-store', s.json);
   check('no token → 401 session', (await draw(null, 'req-0000-a')).json?.error === 'session');
   check('unknown token → 401 session', (await draw('x'.repeat(43), 'req-0000-b')).status === 401);
@@ -144,8 +147,30 @@ await withServer(async () => {
   check('allowance used up → 503 paused', (await draw(A, 'req-0001')).json?.error === 'paused');
   await mode('ok');
   const s = await call('/v1/status', { token: A });
-  check('status paused until reset, guest drawing given back', s.json?.state === 'paused' && s.json.sessionLeft === 3, s.json);
+  const wait = Date.parse(s.json?.resetAt) - Date.now();
+  check('status paused for 3 s (test setting), guest drawing given back', s.json?.state === 'paused' && s.json.sessionLeft === 3
+    && wait > 0 && wait <= 3000, s.json);
   check('next click → 503 paused, no model call', (await draw(A, 'req-0002')).json?.error === 'paused');
+  await new Promise(r => setTimeout(r, 3200));
+  check('after the pause the next click draws', (await draw(A, 'req-0003')).status === 200);
+});
+
+// ---------------------------------------------------------------- phase 3: the 31-day cap
+await withServer(async () => {
+  await seed(31, 100);   // just outside the window
+  await seed(29, 3);
+  await seed(5, 3);
+  let s = await call('/v1/status');
+  check('31-day window counts days 0–30 only: 10 − 6 = 4 left', s.json?.state === 'open' && s.json.monthLeft === 4 && s.json.dayLeft === 6, s.json);
+  const A = await session(), B = await session();
+  for (const id of ['req-m001', 'req-m002', 'req-m003']) check(`A draws (${id})`, (await draw(A, id)).status === 200);
+  check('B draws the 10th in 31 days', (await draw(B, 'req-m004')).status === 200);
+  const r = await draw(B, 'req-m005');
+  check('11th → 429 monthly-limit, reset when the day 29 days ago leaves the window', r.json?.error === 'monthly-limit'
+    && r.json.resetAt === utcMidnight(2), r.json);
+  s = await call('/v1/status', { token: B });
+  check('status: monthly-limit, 0 left in 31 days, 2 left today, B keeps 2', s.json?.state === 'monthly-limit' && s.json.monthLeft === 0
+    && s.json.dayLeft === 2 && s.json.sessionLeft === 2 && s.json.resetAt === utcMidnight(2), s.json);
 });
 
 console.log(failed ? `\n${failed} failed` : '\nall passed');

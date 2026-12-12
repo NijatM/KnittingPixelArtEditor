@@ -13,10 +13,10 @@ export type Facial = 'none' | 'moustache' | 'goatee' | 'beard';
 /** What the browser's face analysis tells the Worker: a team character as the style reference, and two attributes. */
 export interface DrawingAsk { reference: string; glasses: boolean; facial: Facial }
 
-export type ServiceState = 'open' | 'paused' | 'daily-limit' | 'off' | 'unreachable';
+export type ServiceState = 'open' | 'paused' | 'daily-limit' | 'monthly-limit' | 'off' | 'unreachable';
 export interface ServiceStatus { state: ServiceState; resetAt: string | null; dayLeft: number | null; sessionLeft: number | null }
 
-export type DrawError = 'session-limit' | 'network-limit' | 'network-sessions' | 'daily-limit' | 'paused' | 'busy' | 'duplicate'
+export type DrawError = 'session-limit' | 'network-limit' | 'network-sessions' | 'daily-limit' | 'monthly-limit' | 'paused' | 'busy' | 'duplicate'
   | 'bad-image' | 'too-large' | 'bad-request' | 'origin' | 'session' | 'failed' | 'unreachable' | 'off' | 'aborted';
 export type DrawResult =
   | { ok: true; cells: Uint8Array; seed: number; left: number }

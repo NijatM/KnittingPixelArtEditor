@@ -1,5 +1,5 @@
 // One Durable Object (SQLite) holds every count, so the caps are exact: guest sessions, drawings per session, per
-// network and per UTC day, one drawing in flight per session, and request ids against double clicks.
+// network, per UTC day and per 31 UTC days, one drawing in flight per session, and request ids against double clicks.
 // Stored: token digests (never tokens), counts, request ids, and network hashes salted with a random value that is
 // replaced every UTC day (old salts and their counts are deleted, so yesterday's hashes can't be matched).
 // No photos, drawings or IP addresses.
@@ -8,13 +8,18 @@ import type { Env } from './env';
 
 const SESSION_MS = 24 * 3600e3;   // a guest session lasts a day
 const STALE_MS = 3 * 60e3;        // a drawing still "in flight" after this is treated as finished
+const DAY_MS = 24 * 3600e3;
+const WINDOW_DAYS = 31;           // the "monthly" cap counts today and the 30 days before: a 30-day billing period
+                                  // touches at most 31 UTC dates, so no billing period can hold more than the cap
 
-export type Refusal = 'session' | 'duplicate' | 'busy' | 'session-limit' | 'network-limit' | 'network-sessions' | 'daily-limit' | 'paused';
+export type Refusal = 'session' | 'duplicate' | 'busy' | 'session-limit' | 'network-limit' | 'network-sessions' | 'daily-limit' | 'monthly-limit' | 'paused';
 export type Outcome = 'ok' | 'failed' | 'exhausted';
-export interface Status { state: 'open' | 'paused' | 'daily-limit'; resetAt: string; dayLeft: number; sessionLeft: number | null }
+export interface Status {
+  state: 'open' | 'paused' | 'daily-limit' | 'monthly-limit'; resetAt: string; dayLeft: number; monthLeft: number; sessionLeft: number | null;
+}
 
 const utcDay = (t: number) => new Date(t).toISOString().slice(0, 10);
-const nextReset = (t: number) => new Date(Date.parse(utcDay(t)) + 24 * 3600e3).toISOString();
+const nextReset = (t: number) => new Date(Date.parse(utcDay(t)) + DAY_MS).toISOString();
 
 async function sha256(data: string | ArrayBuffer) {
   const bytes = typeof data === 'string' ? new TextEncoder().encode(data) : data;
@@ -25,7 +30,7 @@ const tokenDigest = (token: string) => sha256(token);
 type SessionRow = { digest: string; expires: number; day: string; drawings: number; inflight: string | null; inflight_at: number };
 
 export class PortraitQuota extends DurableObject<Env> {
-  private sql: SqlStorage;
+  protected sql: SqlStorage;
   private cleaned = 0;
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -40,6 +45,7 @@ export class PortraitQuota extends DurableObject<Env> {
         sessions INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, hash));
       CREATE TABLE IF NOT EXISTS days (day TEXT PRIMARY KEY, drawings INTEGER NOT NULL DEFAULT 0, exhausted INTEGER NOT NULL DEFAULT 0);
     `);
+    // days.exhausted: when (ms) Cloudflare last answered "allowance used up", 0 if never that day.
   }
 
   /** Delete what is past: earlier days' salts and network counts, expired sessions and their request ids. */
@@ -51,7 +57,7 @@ export class PortraitQuota extends DurableObject<Env> {
     this.sql.exec('DELETE FROM networks WHERE day < ?', today);
     this.sql.exec('DELETE FROM sessions WHERE expires < ?', now);
     this.sql.exec('DELETE FROM requests WHERE digest NOT IN (SELECT digest FROM sessions)');
-    this.sql.exec('DELETE FROM days WHERE day < ?', utcDay(now - 30 * 24 * 3600e3));
+    this.sql.exec('DELETE FROM days WHERE day < ?', utcDay(now - 40 * DAY_MS));
   }
 
   private async networkHash(ip: string, day: string) {
@@ -69,6 +75,26 @@ export class PortraitQuota extends DurableObject<Env> {
       ?? { drawings: 0, exhausted: 0 };
   }
 
+  /** Drawings left in the last 31 UTC days, and when the window next drops enough old drawings to allow one more. */
+  private month(now: number) {
+    const rows = this.sql.exec<{ day: string; drawings: number }>('SELECT day, drawings FROM days WHERE day >= ? ORDER BY day',
+      utcDay(now - (WINDOW_DAYS - 1) * DAY_MS)).toArray();
+    let total = rows.reduce((n, r) => n + r.drawings, 0);
+    const left = Math.max(0, this.env.MONTHLY_DRAWINGS - total);
+    let resetAt = nextReset(now);
+    if (!left) for (const r of rows) {
+      total -= r.drawings;
+      if (total < this.env.MONTHLY_DRAWINGS) { resetAt = new Date(Date.parse(r.day) + WINDOW_DAYS * DAY_MS).toISOString(); break; }
+    }
+    return { left, resetAt };
+  }
+
+  /** After Cloudflare answers "allowance used up", drawing pauses for a few minutes, then the next click tries again. */
+  private pausedUntil(d: { exhausted: number }, now: number) {
+    const until = d.exhausted ? d.exhausted + this.env.EXHAUSTED_PAUSE_MINUTES * 60e3 : 0;
+    return until > now ? until : 0;
+  }
+
   private session(digest: string, now: number) {
     const s = this.sql.exec<SessionRow>('SELECT * FROM sessions WHERE digest = ?', digest).toArray()[0];
     return s && s.expires > now ? s : null;
@@ -81,9 +107,11 @@ export class PortraitQuota extends DurableObject<Env> {
   async status(token: string | null): Promise<Status> {
     const now = Date.now(), today = utcDay(now), d = this.day(today);
     const s = token ? this.session(await tokenDigest(token), now) : null;
-    const dayLeft = Math.max(0, this.env.DAILY_DRAWINGS - d.drawings);
-    const state = this.env.PAUSED || d.exhausted ? 'paused' : dayLeft ? 'open' : 'daily-limit';
-    return { state, resetAt: nextReset(now), dayLeft, sessionLeft: this.sessionLeft(s, today) };
+    const dayLeft = Math.max(0, this.env.DAILY_DRAWINGS - d.drawings), m = this.month(now);
+    const until = this.pausedUntil(d, now);
+    const state = this.env.PAUSED || until ? 'paused' : !dayLeft ? 'daily-limit' : !m.left ? 'monthly-limit' : 'open';
+    const resetAt = until ? new Date(until).toISOString() : state === 'monthly-limit' ? m.resetAt : nextReset(now);
+    return { state, resetAt, dayLeft, monthLeft: m.left, sessionLeft: this.sessionLeft(s, today) };
   }
 
   /** A new guest session: a random token for the page (only its digest is kept). */
@@ -116,13 +144,16 @@ export class PortraitQuota extends DurableObject<Env> {
       if (this.sql.exec('SELECT 1 FROM requests WHERE digest = ? AND id = ?', digest, id).toArray().length)
         return { refused: 'duplicate' as const, resetAt };
       const d = this.day(today);
-      if (this.env.PAUSED || d.exhausted) return { refused: 'paused' as const, resetAt };
+      const until = this.pausedUntil(d, now);
+      if (this.env.PAUSED || until) return { refused: 'paused' as const, resetAt: until ? new Date(until).toISOString() : resetAt };
       if (s.inflight && now - s.inflight_at < STALE_MS) return { refused: 'busy' as const, resetAt };
       const left = this.sessionLeft(s, today)!;
       if (left <= 0) return { refused: 'session-limit' as const, resetAt };
       const n = this.sql.exec<{ drawings: number }>('SELECT drawings FROM networks WHERE day = ? AND hash = ?', today, hash).toArray()[0];
       if ((n?.drawings ?? 0) >= this.env.NETWORK_DRAWINGS) return { refused: 'network-limit' as const, resetAt };
       if (d.drawings >= this.env.DAILY_DRAWINGS) return { refused: 'daily-limit' as const, resetAt };
+      const m = this.month(now);
+      if (!m.left) return { refused: 'monthly-limit' as const, resetAt: m.resetAt };
       this.sql.exec('INSERT INTO requests (digest, id) VALUES (?, ?)', digest, id);
       this.sql.exec('UPDATE sessions SET day = ?, drawings = ?, inflight = ?, inflight_at = ? WHERE digest = ?',
         today, this.env.SESSION_DRAWINGS - left + 1, id, now, digest);
@@ -137,7 +168,8 @@ export class PortraitQuota extends DurableObject<Env> {
   /**
    * After the model call. A failed call gives the guest's drawing back (session and network) but keeps the day's
    * count, as the model may have spent the allowance anyway. "exhausted" (Cloudflare's daily allowance is used up)
-   * also pauses drawing until the reset.
+   * also pauses drawing for EXHAUSTED_PAUSE_MINUTES (on Workers Free that repeats until 00:00 UTC; on Paid it
+   * shouldn't happen, and one stray answer doesn't stop the site for the rest of the day).
    */
   async settle(token: string, id: string, ip: string, outcome: Outcome): Promise<void> {
     const now = Date.now(), today = utcDay(now);
@@ -148,7 +180,7 @@ export class PortraitQuota extends DurableObject<Env> {
       this.sql.exec('UPDATE sessions SET drawings = MAX(0, drawings - 1) WHERE digest = ? AND day = ?', digest, today);
       this.sql.exec('UPDATE networks SET drawings = MAX(0, drawings - 1) WHERE day = ? AND hash = ?', today, hash);
       if (outcome === 'exhausted')
-        this.sql.exec(`INSERT INTO days (day, exhausted) VALUES (?, 1) ON CONFLICT (day) DO UPDATE SET exhausted = 1`, today);
+        this.sql.exec(`INSERT INTO days (day, exhausted) VALUES (?, ?) ON CONFLICT (day) DO UPDATE SET exhausted = excluded.exhausted`, today, now);
     });
   }
 }

@@ -30,7 +30,7 @@ function json(status: number, body: unknown, cors: Cors) {
 
 const STATUS: Record<Refusal, number> = {
   session: 401, duplicate: 409, busy: 409, 'session-limit': 429, 'network-limit': 429, 'network-sessions': 429,
-  'daily-limit': 429, paused: 503,
+  'daily-limit': 429, 'monthly-limit': 429, paused: 503,
 };
 
 const bearer = (req: Request) => /^Bearer ([A-Za-z0-9_-]{20,100})$/.exec(req.headers.get('Authorization') ?? '')?.[1] ?? null;
