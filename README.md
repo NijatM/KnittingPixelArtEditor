@@ -44,13 +44,14 @@ Steps in the sidebar: 00 photo, 01 frame, 02 grid, 03 style, 04 regions, 05 feat
   resize it, then **just crop** or **draw**. The face is found, framed and turned into every WIP style at once.
 - **Main · image-driven avatar**: **draw** sends the square crop to the Worker, where FLUX.2 klein 4B draws it in the
   style of the team's characters; it comes back as 50 × 50 cells. **Re-crop** moves the square (free), **redraw**
-  draws it again; every drawing of the photo is kept. Each visitor has a few drawings a day, and the site has a
+  draws it again; every drawing of the photo is kept. **Download** saves the shown drawing in 10 export's format
+  (a 1-bit, two-colour BMP unless changed there). Each visitor has a few drawings a day, and the site has a
   daily and a monthly total. Nothing is sent before **draw** is pressed.
 - **Start without a photo**: pick one of the team's 40 characters.
 - **Open pixel art**: PNG or BMP files open as editable cells, at their own size or enlarged.
 - **Change the parts**: hair, eyes, brows, nose, mouth, glasses and facial hair, each with a preview of every option.
 - **Edit by hand**: pencil, erase, fill, line, select (move, flip, mirror copy), mirror drawing, undo, bake.
-- **Export**: PNG (1-bit), BMP (1/4/8/24-bit) or SVG. The file holds exactly what the editor shows: one pixel
+- **Export**: BMP (1-bit, two colours, by default; also 4/8/24-bit), PNG (1-bit) or SVG. The file holds exactly what the editor shows: one pixel
   per stitch, no margin.
 - **Autosave**: the last project is kept in the browser, and 11 reset starts over.
 - **Send to Knit Grammar**: the finished portrait becomes a knit pattern; you choose what ink and paper do.

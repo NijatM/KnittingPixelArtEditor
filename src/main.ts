@@ -85,7 +85,7 @@ const S = {
   zoom: 0,
   grid: false,
   ed: new Editor(),
-  fmt: 'png' as 'png' | 'bmp' | 'svg',
+  fmt: 'bmp' as 'png' | 'bmp' | 'svg', // a 1-bit (two-colour) BMP by default
   depth: 1 as BmpDepth,
 };
 
@@ -633,6 +633,7 @@ function mainAction(a: string) {
   if (a === 'draw') startDrawing();
   else if (a === 'recrop') recrop();
   else if (a === 'prev' || a === 'next') stepDrawing(a === 'prev' ? -1 : 1);
+  else if (a === 'save') $('#exportbtn').click(); // the shown drawing (with any hand edits), in 10 export's format
 }
 
 /** The Main card (gallery) and box (03 style): buttons, the drawing stepper, the line, the drawing veils. */
@@ -644,6 +645,7 @@ function paintMain() {
     b.classList.toggle('accent', photo && !busy && drawOk);
   });
   $$<HTMLButtonElement>('button[data-main=recrop]').forEach(b => (b.disabled = !photo || busy));
+  $$<HTMLButtonElement>('button[data-main=save]').forEach(b => { b.textContent = `download ${S.fmt}`; b.disabled = busy || S.style !== 'main' || !S.res.has('main'); });
   $$('[data-main=steps]').forEach(e => (e.hidden = n < 2));
   $$('[data-bind=drawingpos]').forEach(e => (e.textContent = `${S.drawingAt + 1}/${n}`));
   const secs = busy ? Math.round((performance.now() - job!.t0) / 1000) : 0;
@@ -790,7 +792,7 @@ function applySettings(v: Record<string, unknown>) {
   const pal = s.pal.map(c => { const k = OLD_PAL.indexOf(c); return k >= 0 && s.pal.every(q => OLD_PAL.includes(q)) ? DEFAULT_PAL[k] : c; });
   const drawings = (Array.isArray(s.drawings) ? s.drawings : []).filter(d => d?.cells instanceof Uint8Array && d.cells.length === MAIN_SIZE ** 2);
   Object.assign(S, { drawings, drawingAt: Math.max(0, Math.min(drawings.length - 1, s.drawingAt ?? drawings.length - 1)) });
-  Object.assign(S, { frame: { ...AUTO_FRAME, ...s.frame }, square: s.square ?? null, ratio: s.ratio, W: s.W, H: s.H, lock: s.lock, cellAspect: s.cellAspect, style: savedStyle(s.style), pal, fmt: s.fmt ?? 'png', depth: s.depth ?? 1 });
+  Object.assign(S, { frame: { ...AUTO_FRAME, ...s.frame }, square: s.square ?? null, ratio: s.ratio, W: s.W, H: s.H, lock: s.lock, cellAspect: s.cellAspect, style: savedStyle(s.style), pal, fmt: s.fmt ?? 'bmp', depth: s.depth ?? 1 });
   S.look = { ...S.look, ...s.look, features: { ...S.look.features, ...s.look.features },
     clean: { ...AUTO_CLEAN, ...clean, parts: { ...AUTO_CLEAN.parts, ...clean?.parts } } };
   // Stamps are kept by name (older projects saved list positions).
@@ -939,7 +941,7 @@ function drawFrame() {
 
 // ---------------------------------------------------------------- gallery + style list
 /** Main's buttons and line; the gallery card and the 03 style box each have a copy. */
-const MAIN_CONTROLS = `<div class="inline mainbar"><button class="btn" data-main="draw" disabled>draw</button><button class="btn" data-main="recrop" disabled>re-crop</button>`
+const MAIN_CONTROLS = `<div class="inline mainbar"><button class="btn" data-main="draw" disabled>draw</button><button class="btn" data-main="recrop" disabled>re-crop</button><button class="btn" data-main="save" disabled>download</button>`
   + `<div class="stepper" data-main="steps" hidden><button data-main="prev" aria-label="previous drawing">‹</button><span data-bind="drawingpos">1/1</span><button data-main="next" aria-label="next drawing">›</button></div></div>`
   + `<p class="small dim mainnote" data-bind="mainnote" aria-live="polite"></p>`;
 

@@ -41,7 +41,7 @@
     </div>
     <div class="spaced dim navsec">MAKE</div>
     <div class="list">
-      <div class="lrow" data-step="export" tabindex="0"><span class="lnum">10</span><span class="left">export</span><span class="right" data-bind="fmt">png</span></div>
+      <div class="lrow" data-step="export" tabindex="0"><span class="lnum">10</span><span class="left">export</span><span class="right" data-bind="fmt">bmp 1-bit</span></div>
       <div class="lrow" id="resetrow" tabindex="0" role="button" aria-haspopup="dialog"><span class="lnum">11</span><span class="left">reset</span><span class="right">start over</span></div>
     </div>
 
@@ -306,10 +306,10 @@
       <div class="dash"></div>
       <div class="note">One pixel per stitch.</div>
       <div class="subhead">FILE<i></i></div>
-      <div class="row"><label>format</label><div class="seg" id="fmtseg"><button data-fmt="png">PNG</button><button data-fmt="bmp">BMP</button><button data-fmt="svg">SVG</button></div></div>
+      <div class="row"><label>format</label><div class="seg" id="fmtseg"><button data-fmt="bmp">BMP</button><button data-fmt="png">PNG</button><button data-fmt="svg">SVG</button></div></div>
       <div class="row" id="bmprow"><label>bit depth</label><div class="seg" id="depthseg"><button data-depth="1">1</button><button data-depth="4">4</button><button data-depth="8">8</button><button data-depth="24">24</button></div></div>
       <div class="row"><label>name</label><input class="txt" id="exportname" aria-label="file name"></div>
-      <div class="inline"><button class="btn primary" id="exportbtn">export png</button></div>
+      <div class="inline"><button class="btn primary" id="exportbtn">export bmp</button></div>
       <div class="subhead">KNIT GRAMMAR<i></i></div>
       <div class="inline"><button class="btn" id="togrammar">send to knit grammar ›</button></div>
       <div class="explain small">Opens the portrait in Knit Grammar as a new pattern, one needle per stitch and one pass per row; you choose which operation ink and paper become (for example knit front and knit back).</div>
