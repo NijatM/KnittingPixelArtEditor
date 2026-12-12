@@ -41,7 +41,10 @@ export interface Prepared {
 }
 
 /** Gallery order is set in main.ts; the letters shown there follow that order. */
-export type StyleId = 'clean' | 'avatar' | 'poster' | 'line' | 'tone' | 'tonal' | 'ml';
+// main: the image-driven avatar, drawn by the Worker from Main's square crop (never rendered in the browser's worker).
+export type StyleId = 'main' | 'clean' | 'poster' | 'line' | 'tone' | 'tonal';
+/** The styles rendered from the photo in the browser's worker. */
+export type PhotoStyle = Exclude<StyleId, 'main' | 'clean'>;
 
 export interface Features {
   eyes: boolean;
@@ -60,7 +63,6 @@ export interface Look {
   hair: number;
   clothes: number;
   cleanup: number;
-  lineWeight: number; // ML lines: 1 = tuned, higher = more cells become line
   hairMode: 'auto' | 'solid' | 'tone' | 'texture'; // auto = each style's own hair
   features: Features;
   stamps: Stamps;     // feature part per kind ('' = auto), for the styles drawn from the photo

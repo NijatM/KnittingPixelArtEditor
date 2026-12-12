@@ -104,5 +104,5 @@ export function download(blob: Blob, name: string) {
   a.href = URL.createObjectURL(blob);
   a.download = name;
   a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  setTimeout(() => URL.revokeObjectURL(a.href), 60_000); // Safari (iOS) reads the file only after the guest confirms the download
 }

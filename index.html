@@ -41,7 +41,7 @@
     </div>
     <div class="spaced dim navsec">MAKE</div>
     <div class="list">
-      <div class="lrow" data-step="export" tabindex="0"><span class="lnum">10</span><span class="left">export</span><span class="right" data-bind="fmt">png</span></div>
+      <div class="lrow" data-step="export" tabindex="0"><span class="lnum">10</span><span class="left">export</span><span class="right" data-bind="fmt">bmp 1-bit</span></div>
       <div class="lrow" id="resetrow" tabindex="0" role="button" aria-haspopup="dialog"><span class="lnum">11</span><span class="left">reset</span><span class="right">start over</span></div>
     </div>
 
@@ -62,6 +62,21 @@
     </form>
   </dialog>
 
+  <!-- ============================================================ square crop (every photo import, Main's re-crop) -->
+  <dialog id="cropdlg" aria-labelledby="croptitle">
+    <div class="kicker">PHOTO · SQUARE CROP</div>
+    <div class="title" id="croptitle">Crop the photo</div>
+    <div class="dash"></div>
+    <canvas id="cropcanvas" tabindex="0" aria-label="The photo with the square crop. Drag to move it, drag a corner, scroll or pinch to resize; arrow keys move, + and − resize."></canvas>
+    <p class="note small" id="crophint" hidden></p>
+    <p class="note small" id="cropnote"></p>
+    <form method="dialog" class="inline dlgbtns">
+      <button class="btn" value="cancel">cancel</button>
+      <button class="btn" value="crop" id="cropjust">just crop</button>
+      <button class="btn" value="draw" id="cropdraw" disabled>draw</button>
+    </form>
+  </dialog>
+
   <!-- ============================================================ stage -->
   <main id="stage" data-view="empty">
     <div id="view">
@@ -69,16 +84,19 @@
         <div class="drop">
           <div class="big">drop a portrait here</div>
           <div>paste · <button class="btn" data-choose>choose file</button></div>
-          <div class="small faint" style="margin-top:14px">one person · or a pixel image (PNG / BMP) to edit · it never leaves this device</div>
+          <div class="small faint" style="margin-top:14px">one person · or a pixel image (PNG / BMP) to edit · it stays on this device unless you press draw</div>
           <div class="small" style="margin-top:14px">no photo? <button class="btn" data-blank>start from a character</button></div>
         </div>
       </div>
       <div id="editor"><canvas id="cv" aria-label="pixel portrait"></canvas></div>
       <div id="framer"><canvas id="fcv" aria-label="photo with frame — drag to move, scroll to resize"></canvas></div>
       <div id="gallery">
-        <div class="glabel spaced dim">STYLES · RENDERED FROM YOUR PHOTO AT <span data-bind="gridsize"></span></div>
+        <div class="glabel spaced dim">MAIN · DRAWN FROM YOUR SQUARE CROP AT 50×50</div>
+        <div class="ggrid" id="gmain"></div>
+        <div class="glabel spaced dim">WIP · RENDERED FROM YOUR PHOTO AT <span data-bind="gridsize"></span></div>
         <div class="ggrid" id="ggrid"></div>
       </div>
+      <div id="drawveil" hidden><div class="box"><div class="kicker">MAIN · DRAWING</div><div class="hi">Drawing the image-driven avatar</div><div class="small dim" data-bind="drawsecs"></div><div class="indet"><i></i></div></div></div>
     </div>
 
     <div id="toolbar">
@@ -120,14 +138,14 @@
       <div class="kicker">00 · SOURCE</div>
       <div class="title">Photo</div>
       <div class="dash"></div>
-      <div class="note">A photo of one person. It stays on this device.</div>
+      <div class="note">A photo of one person. It stays on this device; only draw (Main) sends its square crop to be drawn.</div>
       <div class="drop"><canvas id="thumb" hidden></canvas><div>drop · paste · <button class="btn" data-choose>choose file</button></div></div>
       <div class="subhead">DETECTED<i></i></div>
       <div class="row"><label>face</label><span class="val" id="det-face">—</span></div>
       <div class="row"><label>regions</label><span class="val" id="det-regions">—</span></div>
       <div class="row"><label>glasses</label><span class="val" id="det-glasses">—</span></div>
       <div class="okline small" id="det-time"></div>
-      <div class="explain small">Face points and hair / skin / clothes regions come from MediaPipe, running in your browser. Nothing is uploaded. A pixel image — a PNG or BMP with at most 16 flat colours, at its own size or enlarged by any factor — opens as it is instead: one cell per image pixel (or per enlarged block), its two colours as ink and paper (more colours are split by lightness), ready to draw on.</div>
+      <div class="explain small">Face points and hair / skin / clothes regions come from MediaPipe, running in your browser; nothing is uploaded for them. A pixel image — a PNG or BMP with at most 16 flat colours, at its own size or enlarged by any factor — opens as it is instead: one cell per image pixel (or per enlarged block), its two colours as ink and paper (more colours are split by lightness), ready to draw on.</div>
     </section>
 
     <section class="panel" data-panel="frame">
@@ -164,8 +182,13 @@
       <div class="kicker">03 · START</div>
       <div class="title">Style</div>
       <div class="dash"></div>
-      <div class="note">The clean avatar is put together from the team's characters; every other style is rendered from your photo. Pick one to start from; your edits will stay on their own layer.</div>
+      <div class="note">Main, the image-driven avatar, is drawn by an image model from your square crop when you press draw. The WIP styles are made here: the clean avatar from the team's characters, the others from your photo. Pick one to start from; your edits will stay on their own layer.</div>
       <div class="list" id="stylelist"></div>
+      <div id="mainbox" hidden>
+        <div class="subhead">IMAGE-DRIVEN AVATAR<i></i></div>
+        <div id="maincontrols"></div>
+        <div class="explain small">Draw sends the square crop (480 × 480 px, no file details) to our Cloudflare Worker, which has the image model FLUX.2 klein 4B draw it in the style of one of the team's characters and sends back a 256 px drawing; the Worker stores neither. Here the drawing becomes 50 × 50 cells, kept in this browser with the project. Re-crop moves the square for free; draw and redraw each use one of the day's drawings. Every drawing of this photo is kept: step through them with ‹ ›.</div>
+      </div>
       <div id="cleanbox">
         <div class="subhead">CLEAN AVATAR<i></i></div>
         <div class="row"><label>mode</label><div class="seg" id="cleanmode"><button data-mode="custom" title="parts closest to the photo, each changeable in 08 parts">custom</button><button data-mode="prebuilt" title="one of the team's characters, exactly as drawn">prebuilt</button></div></div>
@@ -174,9 +197,8 @@
         <div class="explain small">Clean avatar is put together from the team's 40 characters, never traced from the photo. Custom (the default) takes the hair (with its head, ears and shoulders) closest to the photo's hair and keeps that character's face, swapping in glasses, a beard or moustache, closed eyes or a grin when the photo shows them; change any part in 08 parts. Prebuilt shows one character exactly as drawn: "auto" is the closest to your photo (dashed); step through them or pick one. Changing a part of a prebuilt character makes it custom, starting from that character. The characters exist at 25, 50, 72, 80, 96 and 128 stitches square, so the grid snaps to those sizes while this style is selected.</div>
       </div>
       <div class="subhead">PARAMETERS<i></i></div>
-      <div class="row"><label>line weight</label><div class="bar" id="bar-lineweight"></div><span class="barval"></span></div>
       <div class="row"><label>cleanup</label><div class="bar" id="bar-cleanup"></div><span class="barval"></span></div>
-      <div class="explain small">Image-driven avatar keeps the face paper with a one-cell contour, makes dark hair one solid mass (light or curly hair becomes strands) and draws every feature as a small shape: pupils, lids or dashes for narrowed eyes, continuous glasses rims, a moustache bar and goatee when the photo has them. Line weight thickens or thins the model's lines (ML lines). Cleanup removes lone cells that disagree with almost all of their neighbours (in the avatar: specks in curly hair); drawn features are protected. ML lines downloads a 15 MB line model once, then runs on this device.</div>
+      <div class="explain small">Cleanup removes lone cells that disagree with almost all of their neighbours; drawn features are protected.</div>
     </section>
 
     <section class="panel" data-panel="regions">
@@ -264,7 +286,7 @@
       <div class="row partrow" data-part="facial" hidden><label><button class="optlink" data-opts aria-expanded="false">facial hair</button></label><div class="val"><div class="stepper"><button data-pcycle="-1" aria-label="previous facial hair">‹</button><span></span><button data-pcycle="1" aria-label="next facial hair">›</button></div></div></div>
       <div class="opts" id="stampopts" hidden></div>
       <div class="inline"><button class="btn" id="stamps-auto">all auto</button></div>
-      <div class="explain small stamprow">Image-driven avatar and the other photo styles draw each part from the face points. Every option is shown as your portrait would look with it, in the selected style; pick one to use it, "auto" to let the style decide, "off" to leave the feature out. Auto, image-driven avatar: pupils behind glasses, lid + pupil without, dashes for narrowed eyes; one-row brows (two where the real brow is that thick), lifted above glasses rims; a D-shaped grin for an open smile, a smile or a line otherwise, and the moustache standing in for a closed mouth; a small nose except behind glasses; glasses shaped and sized like the frames when the photo shows them all round. The options were drawn as about twenty candidates each and the awkward ones taken out.</div>
+      <div class="explain small stamprow">The photo styles draw each part from the face points. Every option is shown as your portrait would look with it, in the selected style; pick one to use it, "auto" to let the style decide, "off" to leave the feature out. Auto, image-driven avatar: pupils behind glasses, lid + pupil without, dashes for narrowed eyes; one-row brows (two where the real brow is that thick), lifted above glasses rims; a D-shaped grin for an open smile, a smile or a line otherwise, and the moustache standing in for a closed mouth; a small nose except behind glasses; glasses shaped and sized like the frames when the photo shows them all round. The options were drawn as about twenty candidates each and the awkward ones taken out.</div>
       <div class="explain small partrow" hidden>Clean avatar: every option is a part of one of the team's characters, named after it, placed on your hair's face at its eyes, nose and mouth and fitted to what is around it (brows kept off the hair and the frames, a gap around the mouth in a beard). Hair + head swaps the hair together with its head: face outline, ears, neck and shoulders. Only parts that fit this face are offered, and parts that look alike at this size are shown once. Auto keeps the hair's own parts and swaps in what the photo shows: glasses, a beard, goatee or moustache, closed eyes, a grin. A beard drawn into a character's jaw stays with that hair.</div>
     </section>
 
@@ -284,10 +306,10 @@
       <div class="dash"></div>
       <div class="note">One pixel per stitch.</div>
       <div class="subhead">FILE<i></i></div>
-      <div class="row"><label>format</label><div class="seg" id="fmtseg"><button data-fmt="png">PNG</button><button data-fmt="bmp">BMP</button><button data-fmt="svg">SVG</button></div></div>
+      <div class="row"><label>format</label><div class="seg" id="fmtseg"><button data-fmt="bmp">BMP</button><button data-fmt="png">PNG</button><button data-fmt="svg">SVG</button></div></div>
       <div class="row" id="bmprow"><label>bit depth</label><div class="seg" id="depthseg"><button data-depth="1">1</button><button data-depth="4">4</button><button data-depth="8">8</button><button data-depth="24">24</button></div></div>
       <div class="row"><label>name</label><input class="txt" id="exportname" aria-label="file name"></div>
-      <div class="inline"><button class="btn primary" id="exportbtn">export png</button></div>
+      <div class="inline"><button class="btn primary" id="exportbtn">export bmp</button></div>
       <div class="subhead">KNIT GRAMMAR<i></i></div>
       <div class="inline"><button class="btn" id="togrammar">send to knit grammar ›</button></div>
       <div class="explain small">Opens the portrait in Knit Grammar as a new pattern, one needle per stitch and one pass per row; you choose which operation ink and paper become (for example knit front and knit back).</div>

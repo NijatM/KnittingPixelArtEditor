@@ -1,0 +1,35 @@
+// The Main portrait's only server: one Worker (Workers Free or Paid), the Workers AI binding and one SQLite Durable
+// Object for the caps. Deploy from this folder with `npx wrangler deploy` (after `npx wrangler login` once).
+{
+  "name": "knit-portrait",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "ai": { "binding": "AI" },
+  "durable_objects": { "bindings": [{ "name": "QUOTA", "class_name": "PortraitQuota" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["PortraitQuota"] }],
+  // The reference PNGs are bundled as ArrayBuffers.
+  "rules": [{ "type": "Data", "globs": ["**/*.png"], "fallthrough": false }],
+  // Nothing about requests is stored: no Workers Logs (use `npx wrangler tail` to watch live).
+  "observability": { "enabled": false },
+  "vars": {
+    // Pages that may call the Worker (space-separated). Not a security boundary: the session token and caps are.
+    "ALLOWED_ORIGINS": "https://nijatm.github.io http://localhost:5173 http://localhost:4173",
+    // The caps below are the only spending limit: Cloudflare's spend limits don't cover Workers AI. Measured
+    // 2026-12-12: 6 live 256 px drawings = 672 neurons on the dashboard, so one drawing ≈ 112 neurons (≈ $0.0012).
+    // Drawings per UTC day for the whole site. The free 10,000 neurons a day cover ≈ 89 drawings; on Workers Free
+    // Cloudflare then stops and the Worker pauses, on Workers Paid the rest costs $0.011 per 1,000 neurons.
+    "DAILY_DRAWINGS": 500,
+    // Drawings in the last 31 UTC days (covers any 30-day billing period): 12,000 × 112 neurons × $0.011 / 1,000
+    // ≈ $14.80 even with no free neurons, so the bill stays under $20 with the $5 plan, whatever the daily cap is.
+    "MONTHLY_DRAWINGS": 12000,
+    // Soft per guest session (a new browser is a new session) and per network (salted IP hash, forgotten daily).
+    // The network caps are high enough for many guests opening the invitation link on one office or campus network.
+    "SESSION_DRAWINGS": 5,
+    "NETWORK_DRAWINGS": 100,
+    "NETWORK_SESSIONS": 40,
+    // true stops new drawings at once (redeploy to change).
+    "PAUSED": false,
+    // After Cloudflare answers "allowance used up": minutes before the next click tries the model again.
+    "EXHAUSTED_PAUSE_MINUTES": 10
+  }
+}

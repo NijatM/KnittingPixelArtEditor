@@ -8,8 +8,10 @@ Two tools for machine knitting, chosen on the first page:
 
 Live at **https://nijatm.github.io/KnittingPixelArtEditor/**
 
-It is free and runs entirely in the browser. Your photos and patterns never leave your device: face detection
-(MediaPipe) and all image processing happen locally.
+It is free and runs in the browser. Your photos and patterns stay on your device: face detection (MediaPipe) and
+all image processing happen locally. The one exception is the portrait's Main style: pressing **draw** sends a
+square crop of the photo to the project's Cloudflare Worker, which has an image model draw it and keeps neither the
+crop nor the drawing.
 
 Nijat Mahamaliyev · Tailored Materiality Research
 
@@ -21,7 +23,7 @@ flowchart TB
   first --> G
   subgraph P["Knitting Pixel Portrait"]
     direction LR
-    pin["photo, one of the<br/>40 characters,<br/>or pixel art"] --> pst["styles A–G"] --> ped["edit by hand"] --> pex["PNG · BMP · SVG"]
+    pin["photo, one of the<br/>40 characters,<br/>or pixel art"] --> pst["styles A–E"] --> ped["edit by hand"] --> pex["PNG · BMP · SVG"]
   end
   subgraph G["Knit Grammar"]
     direction LR
@@ -38,12 +40,18 @@ flowchart TB
 Steps in the sidebar: 00 photo, 01 frame, 02 grid, 03 style, 04 regions, 05 features, 06 background, 07 draw,
 08 parts, 09 colours, 10 export, 11 reset.
 
-- **Start from a photo**: drop, paste or choose one. The face is found, framed and turned into every style at once.
+- **Start from a photo**: drop, paste or choose one. A square crop opens, framed on the head and shoulders; move or
+  resize it, then **just crop** or **draw**. The face is found, framed and turned into every WIP style at once.
+- **Main · image-driven avatar**: **draw** sends the square crop to the Worker, where FLUX.2 klein 4B draws it in the
+  style of the team's characters; it comes back as 50 × 50 cells. **Re-crop** moves the square (free), **redraw**
+  draws it again; every drawing of the photo is kept. **Download** saves the shown drawing in 10 export's format
+  (a 1-bit, two-colour BMP unless changed there). Each visitor has a few drawings a day, and the site has a
+  daily and a monthly total. Nothing is sent before **draw** is pressed.
 - **Start without a photo**: pick one of the team's 40 characters.
 - **Open pixel art**: PNG or BMP files open as editable cells, at their own size or enlarged.
 - **Change the parts**: hair, eyes, brows, nose, mouth, glasses and facial hair, each with a preview of every option.
 - **Edit by hand**: pencil, erase, fill, line, select (move, flip, mirror copy), mirror drawing, undo, bake.
-- **Export**: PNG (1-bit), BMP (1/4/8/24-bit) or SVG. The file holds exactly what the editor shows: one pixel
+- **Export**: BMP (1-bit, two colours, by default; also 4/8/24-bit), PNG (1-bit) or SVG. The file holds exactly what the editor shows: one pixel
   per stitch, no margin.
 - **Autosave**: the last project is kept in the browser, and 11 reset starts over.
 - **Send to Knit Grammar**: the finished portrait becomes a knit pattern; you choose what ink and paper do.
@@ -53,12 +61,10 @@ Steps in the sidebar: 00 photo, 01 frame, 02 grid, 03 style, 04 regions, 05 feat
 | | Style | What it does |
 |---|---|---|
 | A | **Clean avatar** (default) | Built from the team's 40 characters, not traced from the photo. *Custom* uses the hair closest to yours and that character's face, swapping in glasses, facial hair, closed eyes or a grin when your photo shows them. *Prebuilt* shows one character exactly as drawn. Sizes: 25, 50, 72, 80, 96 or 128 stitches square. |
-| B | Image-driven avatar | Traced from the photo: paper face, solid hair, drawn features. |
-| C | Region poster | Bold shapes, each region cut separately. |
-| D | Line portrait | Open skin, drawn contours. |
-| E | Tone patterns | Paper, 50 %, 75 % and ink. |
-| F | Atkinson tonal | Dithered shading, features kept. |
-| G | ML lines | Lines drawn by a model (Informative Drawings, MIT licence; a 15 MB download on first use). |
+| B | Region poster | Bold shapes, each region cut separately. |
+| C | Line portrait | Open skin, drawn contours. |
+| D | Tone patterns | Paper, 50 %, 75 % and ink. |
+| E | Atkinson tonal | Dithered shading, features kept. |
 
 ## Knit Grammar
 
@@ -132,11 +138,15 @@ before every build.
 
 ## How it works
 
-Both tools are static pages: TypeScript built with Vite, no server, no UI framework. Slow work runs in Web Workers
-so the page stays responsive.
+Both tools are static pages: TypeScript built with Vite, no UI framework. Slow work runs in Web Workers so the page
+stays responsive. The only server part is the portrait's Main drawing: a Cloudflare Worker (`server/cloudflare/`,
+see its README) with a fixed prompt, the team's characters as style references and the drawing limits; its URL is
+in `.env.production`. Without that URL (a local copy, the kiosk) Main says drawing isn't set up and everything
+else works.
 
 **Portrait**: the photo is read in the browser, MediaPipe finds 478 face points and the hair, skin and clothes
-regions, the face is framed, and a worker turns the frame into each style's cells. Hand edits are kept on their
+regions, the face is framed, and a worker turns the frame into each WIP style's cells. Main's drawing (256 px)
+becomes cells in the browser: a cell is ink when at least half of its pixels are darker than mid-grey. Hand edits are kept on their
 own layer over those cells, so changing a slider or style keeps them.
 
 **Knit Grammar**, from chart to relaxed fabric:
@@ -206,8 +216,7 @@ npm run build && python3 tools/nfc/taxonomy_reader.py kiosk   # the exhibition k
 | Framing | `src/frame.ts` |
 | Photo preparation (crop, tone, regions, even light) | `src/pipeline/prep.ts`, `src/pipeline/light.ts`, `src/pipeline/raster.ts` |
 | Clean avatar: part library, matching, composing | `scripts/build-avatar-library.py`, `public/avatars/`, `src/pipeline/clean.ts` |
-| Image-driven avatar and the photo styles | `src/pipeline/avatar.ts`, `styles.ts`, `stamps.ts`, `features.ts` |
-| ML lines | `src/pipeline/ml.ts`, `scripts/convert-informative-drawings.py`, `public/models/` |
+| The photo styles | `src/pipeline/styles.ts`, `stamps.ts`, `features.ts` (`avatar.ts`: face measures for the clean avatar) |
 | Rendering off the main thread | `src/worker.ts` |
 | Editor | `src/editor.ts` |
 | Export | `src/export.ts` |

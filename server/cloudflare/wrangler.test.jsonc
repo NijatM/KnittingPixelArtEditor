@@ -1,0 +1,19 @@
+// Local tests only (`npm test`): the same Worker with a fake model, low caps and no Cloudflare account.
+{
+  "name": "knit-portrait-test",
+  "main": "test/mock-entry.ts",
+  "compatibility_date": "2026-12-01",
+  "durable_objects": { "bindings": [{ "name": "QUOTA", "class_name": "PortraitQuota" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["PortraitQuota"] }],
+  "rules": [{ "type": "Data", "globs": ["**/*.png"], "fallthrough": false }],
+  "vars": {
+    "ALLOWED_ORIGINS": "http://localhost:5173",
+    "DAILY_DRAWINGS": 6,
+    "MONTHLY_DRAWINGS": 10,
+    "SESSION_DRAWINGS": 3,
+    "NETWORK_DRAWINGS": 5,
+    "NETWORK_SESSIONS": 4,
+    "PAUSED": false,
+    "EXHAUSTED_PAUSE_MINUTES": 0.05
+  }
+}

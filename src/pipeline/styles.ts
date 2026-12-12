@@ -1,12 +1,9 @@
-// Region poster, line portrait, tone patterns, Atkinson tonal (research/prototype/exp2.py run2), ML lines, and the
-// avatar (avatar.ts). Work in ink masks (1 = ink), return palette indices.
-import { avatarLayers } from './avatar';
+// Region poster, line portrait, tone patterns, Atkinson tonal (research/prototype/exp2.py run2). Work in ink masks
+// (1 = ink), return palette indices.
 import { featureMasks, type FeatureMasks } from './features';
 import { evenLight } from './light';
-import type { LineMap } from './ml';
-import { areaResize } from './prep';
 import { boundary, clean, dropSmall, percentile, type Mask } from './raster';
-import { SEG, type Look, type Prepared, type StyleId, type StyleResult } from './types';
+import { SEG, type Look, type PhotoStyle, type Prepared, type StyleResult } from './types';
 
 interface Regions { bg: Mask; person: Mask; hair: Mask; skin: Mask; clothes: Mask; sil: Mask; halo: Mask }
 
@@ -210,34 +207,16 @@ function tonal(p: Prepared, r: Regions, fm: FeatureMasks, look: Look) {
   return finish(ink, fm, r, look, W);
 }
 
-/** ML lines: model lines → cells by coverage, hair / clothes cut by region, eyes / brows / glasses redrawn (exp6.py "F"). */
-function mlLines(p: Prepared, r: Regions, look: Look, lines: LineMap) {
-  const { W, H } = p, cov = areaResize(lines.ink, lines.w, lines.h, W, H), t = (W < 70 ? 0.16 : 0.22) / look.lineWeight;
-  let ink = clean(Uint8Array.from(cov, c => +(c > t)), W, H, look.cleanup);
-  applyHair(ink, p, r, look, 'solid');
-  cut(ink, p.ps, r.clothes, densityToQ(look.clothes, 55));
-  // The model draws mouth, nose and jaw itself; eyes, brows and glasses (and any stamp picked by hand) are stamped.
-  const fm = featureMasks(p, look, { modelFace: true });
-  ink = clean(ink, W, H, look.cleanup, fm.sock);
-  return finish(ink, fm, r, look, W);
-}
-
-/** Avatar: its own regions, contour and feature shapes (avatar.ts), finished like the others (background, outline). */
-function avatar(p: Prepared, look: Look) {
-  const a = avatarLayers(p, look);
-  return finish(a.ink, a, a, look, p.W);
-}
-
 const RENDER = { poster, line: linePortrait, tone: tonePatterns, tonal };
 
-/** Renders the given styles drawn from the photo (the clean avatar is put together in clean.ts); ML lines needs the line map from ml.ts. */
-export function renderStyles(p0: Prepared, styles: Exclude<StyleId, 'clean'>[], look: Look, lines?: LineMap): StyleResult[] {
+/** Renders the given styles drawn from the photo (the clean avatar is put together in clean.ts). */
+export function renderStyles(p0: Prepared, styles: PhotoStyle[], look: Look): StyleResult[] {
   const fm = featureMasks(p0, look), r = regions(p0, fm);
   // Every style reads the skin tone with the side light evened out.
   const p = { ...p0, ps: evenLight(p0.ps, r.skin, p0.lm, p0.W, p0.H, look.evenLight ?? 0) };
   return styles.map(style => {
     const t0 = performance.now(), cells = new Uint8Array(p.W * p.H);
-    const ink = style === 'ml' ? mlLines(p, r, look, lines!) : style === 'avatar' ? avatar(p, look) : RENDER[style](p, r, fm, look);
+    const ink = RENDER[style](p, r, fm, look);
     let n = 0;
     for (let i = 0; i < ink.length; i++) { cells[i] = ink[i] ? 0 : 1; n += ink[i]; }
     return { style, cells, ms: performance.now() - t0, ink: n / ink.length };
