@@ -1,0 +1,27 @@
+// The Main portrait's only server: one Worker on Workers Free, the Workers AI binding and one SQLite Durable Object
+// for the daily caps. Deploy from this folder with `npx wrangler deploy` (after `npx wrangler login` once).
+{
+  "name": "knit-portrait",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "ai": { "binding": "AI" },
+  "durable_objects": { "bindings": [{ "name": "QUOTA", "class_name": "PortraitQuota" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["PortraitQuota"] }],
+  // The reference PNGs are bundled as ArrayBuffers.
+  "rules": [{ "type": "Data", "globs": ["**/*.png"], "fallthrough": false }],
+  // Nothing about requests is stored: no Workers Logs (use `npx wrangler tail` to watch live).
+  "observability": { "enabled": false },
+  "vars": {
+    // Pages that may call the Worker (space-separated). Not a security boundary: the session token and caps are.
+    "ALLOWED_ORIGINS": "https://nijatm.github.io http://localhost:5173 http://localhost:4173",
+    // Drawings per UTC day for the whole site. Provisional: one 256 px drawing measured ≈ 90 neurons
+    // (dashboard, 2.4 × the published rate), so 60 stays well under the free 10,000. Set from a measured batch.
+    "DAILY_DRAWINGS": 60,
+    // Soft per guest session (a new browser is a new session) and per network (salted IP hash, forgotten daily).
+    "SESSION_DRAWINGS": 3,
+    "NETWORK_DRAWINGS": 30,
+    "NETWORK_SESSIONS": 20,
+    // true stops new drawings at once (redeploy to change).
+    "PAUSED": false
+  }
+}
