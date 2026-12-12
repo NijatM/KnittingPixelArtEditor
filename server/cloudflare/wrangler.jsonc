@@ -14,15 +14,14 @@
   "vars": {
     // Pages that may call the Worker (space-separated). Not a security boundary: the session token and caps are.
     "ALLOWED_ORIGINS": "https://nijatm.github.io http://localhost:5173 http://localhost:4173",
-    // The caps below are the only spending limit: Cloudflare's spend limits don't cover Workers AI. Both assume one
-    // 256 px drawing ≈ 90 neurons (one drawing measured on the dashboard; redo both from a measured batch).
-    // Drawings per UTC day for the whole site. On Workers Free, Cloudflare stops drawing at 10,000 neurons
-    // (≈ 110 drawings) and the Worker pauses until 00:00 UTC. On Workers Paid, neurons past 10,000 cost
-    // $0.011 per 1,000: 500 a day every day ≈ $12 a month on top of the $5.
+    // The caps below are the only spending limit: Cloudflare's spend limits don't cover Workers AI. Measured
+    // 2026-12-12: 6 live 256 px drawings = 672 neurons on the dashboard, so one drawing ≈ 112 neurons (≈ $0.0012).
+    // Drawings per UTC day for the whole site. The free 10,000 neurons a day cover ≈ 89 drawings; on Workers Free
+    // Cloudflare then stops and the Worker pauses, on Workers Paid the rest costs $0.011 per 1,000 neurons.
     "DAILY_DRAWINGS": 500,
-    // Drawings in the last 31 UTC days (covers any 30-day billing period): 15,000 × 90 neurons × $0.011 / 1,000
-    // ≈ $15 even with no free neurons, so the bill stays under $20 with the $5 plan, whatever the daily cap is.
-    "MONTHLY_DRAWINGS": 15000,
+    // Drawings in the last 31 UTC days (covers any 30-day billing period): 12,000 × 112 neurons × $0.011 / 1,000
+    // ≈ $14.80 even with no free neurons, so the bill stays under $20 with the $5 plan, whatever the daily cap is.
+    "MONTHLY_DRAWINGS": 12000,
     // Soft per guest session (a new browser is a new session) and per network (salted IP hash, forgotten daily).
     // The network caps are high enough for many guests opening the invitation link on one office or campus network.
     "SESSION_DRAWINGS": 5,
