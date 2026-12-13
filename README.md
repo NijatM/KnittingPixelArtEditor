@@ -51,7 +51,8 @@ Steps in the sidebar: 00 photo, 01 frame, 02 grid, 03 style, 04 regions, 05 feat
 - **Start without a photo**: pick one of the team's 40 characters.
 - **Open pixel art**: PNG or BMP files open as editable cells, at their own size or enlarged.
 - **Change the parts**: hair, eyes, brows, nose, mouth, glasses and facial hair, each with a preview of every option.
-- **Edit by hand**: pencil, erase, fill, line, select (move, flip, mirror copy), mirror drawing, undo, bake.
+- **Edit by hand**: draw (ink) and erase (paper), both also over the style's own cells; fill, line, select (move, flip,
+  mirror copy), mirror drawing; Alt or the right button gives the other colour; **reset** removes all edits; undo, bake.
 - **Export**: BMP (1-bit, two colours, by default; also 4/8/24-bit), PNG (1-bit) or SVG. The file holds exactly what the editor shows: one pixel
   per stitch, no margin.
 - **Autosave**: the last project is kept in the browser, and 11 reset starts over.

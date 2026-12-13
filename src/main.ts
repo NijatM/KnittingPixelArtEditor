@@ -1117,7 +1117,7 @@ function refresh() {
   $$('.tb-draw').forEach(e => (e.hidden = ed.tool === 'select'));
   $$('.tb-select').forEach(e => (e.hidden = ed.tool !== 'select'));
   $$('[data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === ed.tool));
-  $$('[data-ink]').forEach(b => b.classList.toggle('on', +b.dataset.ink! === ed.ink));
+  $$<HTMLButtonElement>('[data-act=reset-edits]').forEach(b => (b.disabled = !n && !ed.floating));
   $$('.mirrorcheck').forEach(b => setCheck(b, ed.mirror));
   setCheck($('#livecheck'), ed.live);
   ($('#undo') as HTMLButtonElement).disabled = !ed.canUndo;
@@ -1283,7 +1283,6 @@ const editorChanged = () => { refresh(); paintGallery(); };
 /** The base the editor draws over: the selected style's result, or the frozen base while that one renders. */
 const editBase = () => editable()?.cells ?? S.ed.baked;
 const setTool = (t: Tool) => { if (t !== 'select' && S.ed.sel) { S.ed.deselect(); paintGallery(); } S.ed.tool = t; refresh(); };
-const setInk = (k: number) => { S.ed.ink = k; refresh(); };
 const setMirror = (on: boolean) => { S.ed.mirror = on; refresh(); };
 const undo = () => { S.ed.undo(); editorChanged(); };
 const redo = () => { S.ed.redo(); editorChanged(); };
@@ -1295,7 +1294,6 @@ const bake = () => {
   editorChanged();
 };
 $$('[data-tool]').forEach(b => b.addEventListener('click', () => setTool(b.dataset.tool as Tool)));
-$$('[data-ink]').forEach(b => b.addEventListener('click', () => setInk(+b.dataset.ink!)));
 $$('.mirrorcheck').forEach(b => b.addEventListener('click', () => setMirror(!S.ed.mirror)));
 $('#undo').onclick = undo;
 $('#redo').onclick = redo;
@@ -1308,7 +1306,13 @@ $('#livecheck').onclick = () => {
   log(S.ed.live ? '> live · the base follows the style and sliders again' : '> base frozen · sliders no longer change it');
   editorChanged();
 };
-$('#clearedits').onclick = () => { S.ed.clear(); editorChanged(); };
+const resetEdits = () => {
+  if (!S.ed.count && !S.ed.floating) return;
+  S.ed.clear();
+  log('> edits removed · back to the base (undo brings them back)');
+  editorChanged();
+};
+$$('[data-act=reset-edits]').forEach(b => (b.onclick = resetEdits));
 
 // selection: flip, mirror copy, nudge, select all
 const selAct = (act: string) => {
@@ -1364,11 +1368,12 @@ $$<HTMLButtonElement>('[data-brush]').forEach(b => (b.onclick = () => { S.ed.bru
       return;
     }
     const base = editBase();
-    if (!base || e.button !== 0) return;
+    if (!base || (e.button !== 0 && e.button !== 2)) return;
     cv.setPointerCapture(e.pointerId);
-    S.ed.down(...cellAt(e), base);
+    S.ed.down(...cellAt(e), base, e.altKey || e.button === 2); // Alt or the right button: the other colour
     drawEditor();
   });
+  cv.addEventListener('contextmenu', e => e.preventDefault()); // the right button draws the other colour
   cv.addEventListener('pointermove', e => {
     if (S.ed.drawing) { S.ed.move(...cellAt(e)); drawEditor(); return; }
     cv.style.cursor = S.ed.tool === 'select' && S.step !== 'stamps' && S.ed.inside(...cellAt(e)) ? 'move' : '';
@@ -1399,9 +1404,9 @@ window.addEventListener('keydown', e => {
     S.ed.nudge(arrow[0] * n, arrow[1] * n, base); editorChanged(); return;
   }
   const act: Record<string, () => void> = {
-    b: () => setTool('pencil'), e: () => setTool('erase'), g: () => setTool('fill'), l: () => setTool('line'), s: () => setTool('select'),
+    d: () => setTool('draw'), b: () => setTool('draw'), e: () => setTool('erase'), g: () => setTool('fill'), l: () => setTool('line'), s: () => setTool('select'),
     h: () => selAct('flip-h'), v: () => selAct('flip-v'), escape: () => selAct('drop'), enter: () => selAct('drop'),
-    x: () => setInk(1 - S.ed.ink), m: () => setMirror(!S.ed.mirror), '+': () => zoomBy(1), '=': () => zoomBy(1), '-': () => zoomBy(-1), '0': () => zoomBy(0),
+    x: () => setTool(S.ed.tool === 'erase' ? 'draw' : 'erase'), m: () => setMirror(!S.ed.mirror), '+': () => zoomBy(1), '=': () => zoomBy(1), '-': () => zoomBy(-1), '0': () => zoomBy(0),
   };
   if ((k === 'escape' || k === 'enter') && !S.ed.sel) return;
   if (act[k]) { e.preventDefault(); act[k](); }
