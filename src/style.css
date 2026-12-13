@@ -198,6 +198,10 @@ body.help .explain { display: block; }
 
 /* ---------------------------------------------------------------- app additions (beyond the mockup) */
 [hidden] { display: none !important; }
+/* keyboard keys after button names, e.g. draw (D); not on touch screens, which have no keyboard */
+.key { color: var(--dim); font-size: .92em; }
+.on > .key { color: inherit; opacity: .6; }
+@media (hover: none) and (pointer: coarse) { .key { display: none; } }
 #editor { overflow: auto; align-items: flex-start; justify-content: flex-start; padding-left: 24px; padding-right: 24px; }
 #editor #cv { margin: auto; flex: none; }
 #fcv { display: block; cursor: grab; touch-action: none; }

@@ -1,7 +1,7 @@
 // Hand edits on their own layer over the regenerable base (SPEC: per cell 0 = auto, k + 1 = forced colour k).
 // Tools, mirror, selection (move / flip / mirror copy), undo/redo, live / bake. No DOM here; main.ts feeds it cells
 // and pointer positions.
-export type Tool = 'pencil' | 'erase' | 'fill' | 'line' | 'select';
+export type Tool = 'draw' | 'erase' | 'fill' | 'line' | 'select';
 /** What a moved selection leaves behind: the colour around it, or paper. */
 export type Behind = 'around' | 'paper';
 export interface Rect { x: number; y: number; w: number; h: number }
@@ -54,8 +54,10 @@ export class Editor {
   baked: Uint8Array | null = null;
   /** The frozen base as last set at its own grid size: grid changes scale from it, so going back is exact. */
   private bakedAt: Sized | null = null;
-  tool: Tool = 'pencil';
-  ink = 0;            // palette index the pencil, fill and line draw with
+  tool: Tool = 'draw';
+  /** Palette index of the stroke under way: ink (0) for draw, fill and line, paper (1) for erase; the other one with
+   *  Alt or the right button. Either colour goes over the base, so erase also clears the style's own ink. */
+  ink = 0;
   brush = 1;          // square brush side in cells
   mirror = false;
   axis = 0;           // mirror axis as a continuous x (cell x covers [x, x + 1))
@@ -138,10 +140,11 @@ export class Editor {
   }
 
   // ------------------------------------------------------------ pointer
-  down(x: number, y: number, base: Uint8Array) {
+  down(x: number, y: number, base: Uint8Array, other = false) {
     if (this.tool === 'select') { this.pick(x, y, base); return; }
     this.deselect();
     this.snapshot();
+    this.ink = +(this.tool === 'erase') ^ +other;
     this.last = [x, y];
     if (this.tool === 'fill') this.fill(x, y, this.composite(base));
     else if (this.tool === 'line') { this.start = [x, y]; this.previewLine(x, y); }
@@ -201,6 +204,16 @@ export class Editor {
     this.float = f;
   }
 
+  /** Delete the selection: lifted pixels are thrown away (the cells they came from keep what was left behind there),
+   *  otherwise the selected cells become paper. One undo step; the selection stays. */
+  deleteSelection() {
+    const s = this.sel;
+    if (!s) return;
+    if (this.float) { this.float = null; this.clip(); return; }
+    this.snapshot();
+    for (let y = 0; y < s.h; y++) this.edits.fill(2, (s.y + y) * this.W + s.x, (s.y + y) * this.W + s.x + s.w);
+  }
+
   // ------------------------------------------------------------ commands
   clear() { this.deselect(); if (this.count) { this.snapshot(); this.edits.fill(0); } }
 
@@ -234,7 +247,7 @@ export class Editor {
   }
 
   private stamp(x: number, y: number) {
-    const v = this.tool === 'erase' ? 0 : this.ink + 1, b = this.brush, o = Math.floor((b - 1) / 2);
+    const v = this.ink + 1, b = this.brush, o = Math.floor((b - 1) / 2);
     for (let dy = 0; dy < b; dy++)
       for (let dx = 0; dx < b; dx++) {
         const cx = x - o + dx, cy = y - o + dy;
@@ -289,7 +302,13 @@ export class Editor {
     if (!this.float) return;
     this.eachFloat((i, v) => (this.edits[i] = v + 1));
     this.float = null;
-    const s = this.sel!, x0 = Math.max(0, s.x), y0 = Math.max(0, s.y);
+    this.clip();
+  }
+
+  /** The selection shrunk to the grid (null when it lies wholly off it). */
+  private clip() {
+    if (!this.sel) return;
+    const s = this.sel, x0 = Math.max(0, s.x), y0 = Math.max(0, s.y);
     const x1 = Math.min(this.W, s.x + s.w), y1 = Math.min(this.H, s.y + s.h);
     this.sel = x1 > x0 && y1 > y0 ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : null;
   }
