@@ -111,12 +111,12 @@
       <div class="tbline">
         <div class="seg" id="viewseg"><button data-view="styles">styles</button><button data-view="pixels">pixels</button></div>
         <span class="sep hide-narrow"></span>
-        <div class="seg tools"><button data-tool="draw" title="draw ink, also over the style (D) · Alt or right button: paper">draw</button><button data-tool="erase" title="erase to paper, also the style's own ink (E) · Alt or right button: ink">erase</button><button data-tool="fill" title="fill (F) · Alt or right button: paper">fill</button><button data-tool="line" title="line (L) · Alt or right button: paper">line</button><button data-tool="select" title="select an area, drag inside it to move, Delete clears it (S)">select</button></div>
-        <button class="btn" data-act="reset-edits" title="remove all edits: back to the base (R) · undo brings them back">reset</button>
+        <div class="seg tools"><button data-tool="draw" title="draw ink, also over the style (D) · Alt or right button: paper">draw <span class="key">(D)</span></button><button data-tool="erase" title="erase to paper, also the style's own ink (E) · Alt or right button: ink">erase <span class="key">(E)</span></button><button data-tool="fill" title="fill (F) · Alt or right button: paper">fill <span class="key">(F)</span></button><button data-tool="line" title="line (L) · Alt or right button: paper">line <span class="key">(L)</span></button><button data-tool="select" title="select an area, drag inside it to move, Delete clears it (S)">select <span class="key">(S)</span></button></div>
+        <button class="btn" data-act="reset-edits" title="remove all edits: back to the base (R) · undo brings them back">reset <span class="key">(R)</span></button>
         <button class="check" id="gridcheck"><span class="box">[ ]</span> grid</button>
         <div class="stepper hide-narrow"><button data-zoom="-1" aria-label="zoom out">‹</button><span id="zoomval">fit</span><button data-zoom="1" aria-label="zoom in">›</button></div>
-        <button class="check mirrorcheck tb-draw" title="mirror around the face centre (M)"><span class="box">[ ]</span> mirror</button>
-        <div class="seg tb-select" hidden><button data-sel="flip-h" title="flip the selection left–right (H)">flip ↔</button><button data-sel="flip-v" title="flip the selection upside down (V)">flip ↕</button><button data-sel="mirror" title="flipped copy on the other side of the face centre">mirror copy</button><button data-sel="delete" title="clear the selection to paper (Delete)">delete</button></div>
+        <button class="check mirrorcheck tb-draw" title="mirror around the face centre (M)"><span class="box">[ ]</span> mirror <span class="key">(M)</span></button>
+        <div class="seg tb-select" hidden><button data-sel="flip-h" title="flip the selection left–right (H)">flip ↔ <span class="key">(H)</span></button><button data-sel="flip-v" title="flip the selection upside down (V)">flip ↕ <span class="key">(V)</span></button><button data-sel="mirror" title="flipped copy on the other side of the face centre">mirror copy</button><button data-sel="delete" title="clear the selection to paper (Delete)">delete <span class="key">(Del)</span></button></div>
       </div>
     </div>
 
@@ -254,17 +254,17 @@
       <div class="title">Draw</div>
       <div class="dash"></div>
       <div class="note">Edits sit on their own layer above the style. Change any slider or style and they stay.</div>
-      <div class="inline"><div class="seg tools" aria-label="tool"><button data-tool="draw">draw</button><button data-tool="erase">erase</button><button data-tool="fill">fill</button><button data-tool="line">line</button><button data-tool="select">select</button></div></div>
+      <div class="inline"><div class="seg tools" aria-label="tool"><button data-tool="draw">draw <span class="key">(D)</span></button><button data-tool="erase">erase <span class="key">(E)</span></button><button data-tool="fill">fill <span class="key">(F)</span></button><button data-tool="line">line <span class="key">(L)</span></button><button data-tool="select">select <span class="key">(S)</span></button></div></div>
       <div class="row"><label>brush</label><div class="val"><div class="stepper"><button data-brush="-1" aria-label="smaller brush">‹</button><span data-bind="brush">1</span><button data-brush="1" aria-label="bigger brush">›</button></div></div></div>
       <div class="row"><label>mirror</label><div class="val"><button class="check mirrorcheck"><span class="box">[ ]</span></button> <span class="dim" data-bind="axis"></span></div></div>
       <div class="subhead">SELECTION<i></i></div>
       <div class="row"><label>selected</label><span class="val dim" data-bind="sel">none</span></div>
       <div class="row"><label>left behind</label><div class="seg" id="behindseg"><button data-behind="around" title="cells left behind take the colour around the selection">around</button><button data-behind="paper" title="cells left behind become paper">paper</button></div></div>
-      <div class="inline"><button class="btn" data-sel="flip-h">flip ↔</button><button class="btn" data-sel="flip-v">flip ↕</button><button class="btn" data-sel="mirror">mirror copy</button><button class="btn" data-sel="delete">delete</button><button class="btn" data-sel="drop">deselect</button></div>
+      <div class="inline"><button class="btn" data-sel="flip-h">flip ↔ <span class="key">(H)</span></button><button class="btn" data-sel="flip-v">flip ↕ <span class="key">(V)</span></button><button class="btn" data-sel="mirror">mirror copy</button><button class="btn" data-sel="delete">delete <span class="key">(Del)</span></button><button class="btn" data-sel="drop">deselect <span class="key">(Esc)</span></button></div>
       <div class="subhead">EDITS<i></i></div>
       <div class="row"><label>forced</label><span class="val" data-bind="editsdetail">none yet</span></div>
       <div class="row"><label>base</label><span class="val dim" data-bind="basestate"></span></div>
-      <div class="inline"><button class="btn" data-act="reset-edits">reset edits</button><button class="btn primary" data-act="bake">bake</button></div>
+      <div class="inline"><button class="btn" data-act="reset-edits">reset edits <span class="key">(R)</span></button><button class="btn primary" data-act="bake">bake</button></div>
       <div class="explain small">Draw puts ink and erase puts paper on any cell, the style's own included; fill and line put ink. Hold Alt (or use the right button) for the other colour. Reset removes every edit, back to the base (undo brings them back). Bake flattens style + edits into plain pixels and freezes them; tick "live" to follow the style again (undo brings the bake back). Select: drag out a rectangle, drag inside it (or use the arrow keys) to move it; the cells it leaves take the colour around the selection, or paper. Flip turns the selection over where it is; mirror copy puts a flipped copy on the other side of the face centre (one eye onto the other). Moved cells become edits; one move is one undo step. Keys: D draw · E erase · F fill · L line · S select · R reset · Delete clears the selection · ⌘A select all · arrows nudge (⇧ 5 cells) · H / V flip · Esc deselect · X switch draw / erase · M mirror · ⌘Z / ⇧⌘Z undo / redo · + / − / 0 zoom · ⌘ + scroll zoom.</div>
     </section>
 
