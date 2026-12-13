@@ -54,7 +54,7 @@ const $ = <T extends HTMLElement = HTMLElement>(s: string) => root.querySelector
 
 const SHELL = `
 <header class="txbar">
-  <div class="txname"><a href="#" class="homelink">Nijat Mahamaliyev</a><span class="dim small">Tailored Materiality Research</span></div>
+  <div class="txname"><a href="#" class="homelink" title="Nijat Mahamaliyev · home" aria-label="Nijat Mahamaliyev, home">[NM]</a><span class="dim small">Tailored Materiality Research</span></div>
   <div class="seg secseg" aria-label="section"><a href="#portrait">portrait</a><a href="#grammar">grammar</a><a href="#taxonomy" class="on" aria-current="page">taxonomy</a></div>
   <div class="seg txviews" role="group" aria-label="view"><button data-view="samples" class="on" aria-pressed="true">samples</button><button data-view="lineage" aria-pressed="false">lineage</button><button data-view="performance" aria-pressed="false">performance</button></div>
   <i class="txbreak" hidden></i>

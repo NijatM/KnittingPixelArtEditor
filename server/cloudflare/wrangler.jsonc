@@ -16,7 +16,7 @@
     "ALLOWED_ORIGINS": "https://nijatm.github.io http://localhost:5173 http://localhost:4173",
     // The caps below are the only spending limit: Cloudflare's spend limits don't cover Workers AI. One drawing at list
     // price (2026-12-13): FLUX.2 dev, 12 steps × (one output tile × 37.5 + four input tiles × 18.75) = 1,350 neurons,
-    // plus ≈ 10 for the description: ≈ 1,360 neurons (≈ $0.015). To be checked on the dashboard after deploying.
+    // plus ≈ 10 for the description: ≈ 1,360 neurons (≈ $0.015). Measured 2026-12-13: 5 drawings = ≈ 7,000 on the dashboard.
     // Drawings per UTC day for the whole site: 300 × 1,360 ≈ 408,000 neurons ≈ $4.50. The free 10,000 neurons a day
     // cover ≈ 7 drawings; on Workers Free Cloudflare then stops and the Worker pauses, on Workers Paid the rest costs
     // $0.011 per 1,000 neurons.

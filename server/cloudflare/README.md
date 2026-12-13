@@ -9,6 +9,8 @@ drawing goes ahead from the photo alone, with the short-hair examples.
 It runs on Workers Paid: the first 10,000 neurons per UTC day are free, the rest cost $0.011 per 1,000. FLUX.2 dev is
 priced per step; one drawing is 12 steps × (one 512 px output tile + four input tiles: the crop and three examples)
 = 1,350 neurons at list price, plus ≈ 10 for the description: ≈ 1,360 neurons, about $0.015.
+Measured on 2026-12-13: five drawings showed ≈ 7,000 flux-2-dev neurons on the dashboard, so list price holds.
+Leaving `steps` out costs several times more (the model's default step count is not published).
 
 ## Files
 
