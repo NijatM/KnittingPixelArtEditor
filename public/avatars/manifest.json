@@ -24,7 +24,8 @@
   {
    "number": 1,
    "nick": "sidepart",
-   "name": "Side part",
+   "name": "Theo",
+   "look": "Side part",
    "tags": {
     "glasses": {
      "shape": "square",
@@ -48,7 +49,8 @@
   {
    "number": 2,
    "nick": "bob",
-   "name": "Short bob",
+   "name": "Mina",
+   "look": "Short bob",
    "tags": {
     "glasses": {
      "shape": "round",
@@ -72,7 +74,8 @@
   {
    "number": 3,
    "nick": "flame",
-   "name": "Flame hair",
+   "name": "Dex",
+   "look": "Flame hair",
    "tags": {
     "glasses": {
      "shape": "square",
@@ -96,7 +99,8 @@
   {
    "number": 4,
    "nick": "waves",
-   "name": "Long waves",
+   "name": "Stella",
+   "look": "Long waves",
    "tags": {
     "facial": "none",
     "headFacial": "none",
@@ -116,7 +120,8 @@
   {
    "number": 5,
    "nick": "buzzbeard",
-   "name": "Buzz + beard",
+   "name": "Marco",
+   "look": "Buzz + beard",
    "tags": {
     "facial": "beard",
     "headFacial": "beard",
@@ -136,7 +141,8 @@
   {
    "number": 6,
    "nick": "pixie",
-   "name": "Pixie + cat-eye",
+   "name": "Juno",
+   "look": "Pixie + cat-eye",
    "tags": {
     "glasses": {
      "shape": "round",
@@ -160,7 +166,8 @@
   {
    "number": 7,
    "nick": "centrepart",
-   "name": "Long centre part",
+   "name": "Sage",
+   "look": "Long centre part",
    "tags": {
     "glasses": {
      "shape": "round",
@@ -184,7 +191,8 @@
   {
    "number": 8,
    "nick": "fringe",
-   "name": "Straight fringe",
+   "name": "Ines",
+   "look": "Straight fringe",
    "tags": {
     "glasses": {
      "shape": "square",
@@ -208,7 +216,8 @@
   {
    "number": 9,
    "nick": "curls",
-   "name": "Rounded curls",
+   "name": "Milo",
+   "look": "Rounded curls",
    "tags": {
     "facial": "none",
     "headFacial": "none",
@@ -228,7 +237,8 @@
   {
    "number": 10,
    "nick": "curlybob",
-   "name": "Curly bob",
+   "name": "Lola",
+   "look": "Curly bob",
    "tags": {
     "facial": "none",
     "headFacial": "none",
@@ -248,7 +258,8 @@
   {
    "number": 11,
    "nick": "baldstache",
-   "name": "Bald + moustache",
+   "name": "Gus",
+   "look": "Bald + moustache",
    "tags": {
     "glasses": {
      "shape": "round",
@@ -272,7 +283,8 @@
   {
    "number": 12,
    "nick": "closecrop",
-   "name": "Close crop",
+   "name": "Robin",
+   "look": "Close crop",
    "tags": {
     "facial": "none",
     "headFacial": "none",
@@ -292,7 +304,8 @@
   {
    "number": 13,
    "nick": "shag",
-   "name": "Shag + frames",
+   "name": "Jonah",
+   "look": "Shag + frames",
    "tags": {
     "glasses": {
      "shape": "square",
@@ -316,7 +329,8 @@
   {
    "number": 14,
    "nick": "roundwaves",
-   "name": "Waves + round",
+   "name": "Clara",
+   "look": "Waves + round",
    "tags": {
     "glasses": {
      "shape": "round",
@@ -340,7 +354,8 @@
   {
    "number": 15,
    "nick": "tightcurls",
-   "name": "Tight curls",
+   "name": "Elliot",
+   "look": "Tight curls",
    "tags": {
     "glasses": {
      "shape": "round",
@@ -364,7 +379,8 @@
   {
    "number": 16,
    "nick": "bun",
-   "name": "Bun + tendrils",
+   "name": "Hazel",
+   "look": "Bun + tendrils",
    "tags": {
     "glasses": {
      "shape": "round",
@@ -388,7 +404,8 @@
   {
    "number": 17,
    "nick": "tiedback",
-   "name": "Tied-back hair",
+   "name": "Kai",
+   "look": "Tied-back hair",
    "tags": {
     "facial": "beard",
     "headFacial": "beard",
@@ -408,7 +425,8 @@
   {
    "number": 18,
    "nick": "longcurls",
-   "name": "Long curls",
+   "name": "Iris",
+   "look": "Long curls",
    "tags": {
     "glasses": {
      "shape": "square",
@@ -432,7 +450,8 @@
   {
    "number": 19,
    "nick": "pompadour",
-   "name": "Pompadour",
+   "name": "Vince",
+   "look": "Pompadour",
    "tags": {
     "facial": "moustache",
     "headFacial": "none",
@@ -452,7 +471,8 @@
   {
    "number": 20,
    "nick": "asymbob",
-   "name": "Asymmetric bob",
+   "name": "Nova",
+   "look": "Asymmetric bob",
    "tags": {
     "facial": "none",
     "headFacial": "none",
@@ -472,7 +492,8 @@
   {
    "number": 21,
    "nick": "quiff",
-   "name": "Silver quiff",
+   "name": "Otto",
+   "look": "Silver quiff",
    "tags": {
     "glasses": {
      "shape": "square",
@@ -496,7 +517,8 @@
   {
    "number": 22,
    "nick": "ponytail",
-   "name": "High ponytail",
+   "name": "Pia",
+   "look": "High ponytail",
    "tags": {
     "glasses": {
      "shape": "round",
@@ -520,7 +542,8 @@
   {
    "number": 23,
    "nick": "braid",
-   "name": "Long braid",
+   "name": "Freya",
+   "look": "Long braid",
    "tags": {
     "facial": "none",
     "headFacial": "none",
@@ -540,7 +563,8 @@
   {
    "number": 24,
    "nick": "afro",
-   "name": "Full afro",
+   "name": "Joy",
+   "look": "Full afro",
    "tags": {
     "facial": "none",
     "headFacial": "none",
@@ -560,7 +584,8 @@
   {
    "number": 25,
    "nick": "curtains",
-   "name": "Curtain cut",
+   "name": "Nico",
+   "look": "Curtain cut",
    "tags": {
     "glasses": {
      "shape": "round",
@@ -584,7 +609,8 @@
   {
    "number": 26,
    "nick": "twinbraids",
-   "name": "Twin braids",
+   "name": "Poppy",
+   "look": "Twin braids",
    "tags": {
     "glasses": {
      "shape": "round",
@@ -608,7 +634,8 @@
   {
    "number": 27,
    "nick": "crewcut",
-   "name": "Crew cut",
+   "name": "Hank",
+   "look": "Crew cut",
    "tags": {
     "facial": "moustache",
     "headFacial": "none",
@@ -628,7 +655,8 @@
   {
    "number": 28,
    "nick": "bluntbob",
-   "name": "Blunt bob",
+   "name": "Vera",
+   "look": "Blunt bob",
    "tags": {
     "glasses": {
      "shape": "round",
@@ -652,7 +680,8 @@
   {
    "number": 29,
    "nick": "receding",
-   "name": "Receding + beard",
+   "name": "Arthur",
+   "look": "Receding + beard",
    "tags": {
     "glasses": {
      "shape": "square",
@@ -676,7 +705,8 @@
   {
    "number": 30,
    "nick": "sidebraid",
-   "name": "Side braid",
+   "name": "Elena",
+   "look": "Side braid",
    "tags": {
     "facial": "none",
     "headFacial": "none",
@@ -696,7 +726,8 @@
   {
    "number": 31,
    "nick": "flattop",
-   "name": "Flat top",
+   "name": "Max",
+   "look": "Flat top",
    "tags": {
     "glasses": {
      "shape": "round",
@@ -720,7 +751,8 @@
   {
    "number": 32,
    "nick": "curlycateye",
-   "name": "Curly cat-eye",
+   "name": "Ruby",
+   "look": "Curly cat-eye",
    "tags": {
     "glasses": {
      "shape": "round",
@@ -744,7 +776,8 @@
   {
    "number": 33,
    "nick": "locs",
-   "name": "Shoulder locs",
+   "name": "Remy",
+   "look": "Shoulder locs",
    "tags": {
     "facial": "none",
     "headFacial": "none",
@@ -764,7 +797,8 @@
   {
    "number": 34,
    "nick": "shaved",
-   "name": "Shaved head",
+   "name": "Noor",
+   "look": "Shaved head",
    "tags": {
     "glasses": {
      "shape": "round",
@@ -788,7 +822,8 @@
   {
    "number": 35,
    "nick": "aviator",
-   "name": "Aviator + stache",
+   "name": "Russ",
+   "look": "Aviator + stache",
    "tags": {
     "glasses": {
      "shape": "round",
@@ -812,7 +847,8 @@
   {
    "number": 36,
    "nick": "sweptpixie",
-   "name": "Swept pixie",
+   "name": "Tess",
+   "look": "Swept pixie",
    "tags": {
     "facial": "none",
     "headFacial": "none",
@@ -832,7 +868,8 @@
   {
    "number": 37,
    "nick": "topknot",
-   "name": "Undercut knot",
+   "name": "Jasper",
+   "look": "Undercut knot",
    "tags": {
     "glasses": {
      "shape": "round",
@@ -856,7 +893,8 @@
   {
    "number": 38,
    "nick": "buns",
-   "name": "Double buns",
+   "name": "Bea",
+   "look": "Double buns",
    "tags": {
     "facial": "none",
     "headFacial": "none",
@@ -876,7 +914,8 @@
   {
    "number": 39,
    "nick": "longbeard",
-   "name": "Long beard",
+   "name": "Bram",
+   "look": "Long beard",
    "tags": {
     "glasses": {
      "shape": "round",
@@ -900,7 +939,8 @@
   {
    "number": 40,
    "nick": "sidefringe",
-   "name": "Side fringe",
+   "name": "Nadia",
+   "look": "Side fringe",
    "tags": {
     "glasses": {
      "shape": "square",
