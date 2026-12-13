@@ -5,7 +5,7 @@
 The source folder stays outside the repo. This writes, under public/avatars/:
   <nickname>/<size>.png   the character as drawn, 1-bit, at 25, 50, 72, 80, 96 and 128 px
   library-<size>.json     every character cut into parts: one label per pixel, part anchors, tags
-  manifest.json           nicknames, names, tags and hair measures (the same at every size)
+  manifest.json           nicknames, given names, looks, tags and hair measures (the same at every size)
 
 Cutting happens at 128 px, where the parts are drawn apart; the smaller sizes are reductions of the same artwork,
 so each of their pixels takes the label of the 128 px pixels it covers (weighted: thin lines win).
@@ -29,6 +29,11 @@ NICK = ['sidepart', 'bob', 'flame', 'waves', 'buzzbeard', 'pixie', 'centrepart',
         'asymbob', 'quiff', 'ponytail', 'braid', 'afro', 'curtains', 'twinbraids', 'crewcut', 'bluntbob', 'receding',
         'sidebraid', 'flattop', 'curlycateye', 'locs', 'shaved', 'aviator', 'sweptpixie', 'topknot', 'buns',
         'longbeard', 'sidefringe']
+# number → given name, shown on the page (picked for each character's look; the nickname stays the id)
+NAME = ['Theo', 'Mina', 'Dex', 'Stella', 'Marco', 'Juno', 'Sage', 'Ines', 'Milo', 'Lola',
+        'Gus', 'Robin', 'Jonah', 'Clara', 'Elliot', 'Hazel', 'Kai', 'Iris', 'Vince', 'Nova',
+        'Otto', 'Pia', 'Freya', 'Joy', 'Nico', 'Poppy', 'Hank', 'Vera', 'Arthur', 'Elena',
+        'Max', 'Ruby', 'Remy', 'Noor', 'Russ', 'Tess', 'Jasper', 'Bea', 'Bram', 'Nadia']
 # Facial hair drawn into the head (beards and chin goatees join the jaw line, so they stay with the hair).
 HEAD_BEARD = {5: 'beard', 17: 'beard', 29: 'beard', 39: 'beard', 15: 'goatee', 37: 'goatee'}
 # Where a beard ends when the rule (the first paper below the mouth, down the middle) runs into the shirt.
@@ -409,7 +414,7 @@ def main(src):
         load = lambda s: np.array(Image.open(os.path.join(src, o['pixels'][str(s)])).convert('L')) < 128
         L128 = label128(load(128), num)
         t, hm = tags(L128, num), hair(L128)
-        chars.append(dict(number=num, nick=nick, name=o['label'], tags=t, hair=hm))
+        chars.append(dict(number=num, nick=nick, name=NAME[num - 1], look=o['label'], tags=t, hair=hm))
         os.makedirs(os.path.join(OUT, nick), exist_ok=True)
         for s in SIZES:
             I = load(s)

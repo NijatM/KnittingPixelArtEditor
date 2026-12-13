@@ -255,8 +255,8 @@ function renderPartOptions(box: HTMLElement) {
   $('[data-part=facial]').insertAdjacentElement('afterend', box);
   if (box.dataset.kind !== key) {
     box.dataset.kind = key;
-    const label = (n: string) => (n === '' ? `auto · ${info.auto[kind]}` : n);
-    box.innerHTML = `<div class="optstitle">${PART_NAME[kind]} · ${names.length - 1} options</div>` + names.map(n => `<button class="opt" title="${PART_NAME[kind]} · ${label(n)}"><canvas width="1" height="1"></canvas><span>${n === '' ? 'auto' : n}</span></button>`).join('');
+    const label = (n: string) => (n === '' ? `auto · ${nameOf(info.auto[kind])}` : nameOf(n));
+    box.innerHTML = `<div class="optstitle">${PART_NAME[kind]} · ${names.length - 1} options</div>` + names.map(n => `<button class="opt" title="${PART_NAME[kind]} · ${label(n)}"><canvas width="1" height="1"></canvas><span>${n === '' ? 'auto' : nameOf(n)}</span></button>`).join('');
     $$<HTMLButtonElement>('.opt', box).forEach((b, i) => (b.onclick = () => setPart(kind, names[i])));
   }
   box.hidden = false;
@@ -289,8 +289,10 @@ function cycleStamp(kind: StampKind, dir: number) {
 }
 
 // ---------------------------------------------------------------- clean avatar: mode, characters, parts
-/** The 40 characters (nickname, name), from the library's manifest. */
+/** The 40 characters (nickname = the id, name = the given name the page shows), from the library's manifest. */
 let characters: { nick: string; name: string; number: number }[] = [];
+/** What the page calls a character: its given name ('none' and other words pass through). */
+const nameOf = (nick: string | undefined) => (nick && characters.find(c => c.nick === nick)?.name) || nick || '';
 const avatarUrl = (nick: string, size: number) => `${import.meta.env.BASE_URL}avatars/${nick}/${size}.png`;
 
 /** A part's value as the panel shows it: what is set ('' auto), or in prebuilt the character's own. */
@@ -306,7 +308,7 @@ function cleanWith(kind: CleanPart, name: string) {
 function setPart(kind: CleanPart, name: string) {
   const was = S.look.clean.mode;
   S.look.clean = cleanWith(kind, name);
-  log(`> ${PART_NAME[kind]} · ${name === '' ? `auto · ${S.clean?.auto[kind] ?? '—'}` : name}${was === 'prebuilt' ? ' · now custom, starting from the character' : ''}`);
+  log(`> ${PART_NAME[kind]} · ${name === '' ? `auto · ${nameOf(S.clean?.auto[kind]) || '—'}` : nameOf(name)}${was === 'prebuilt' ? ' · now custom, starting from the character' : ''}`);
   syncControls(); lookChanged();
 }
 
@@ -318,7 +320,7 @@ function cyclePart(kind: CleanPart, dir: number) {
 
 function setCleanMode(mode: 'custom' | 'prebuilt') {
   S.look.clean = { ...S.look.clean, mode };
-  log(mode === 'prebuilt' ? `> prebuilt · ${S.look.clean.character || `closest · ${S.clean?.closest ?? '—'}`}` : '> custom · parts closest to the photo, change any of them in 08 parts');
+  log(mode === 'prebuilt' ? `> prebuilt · ${nameOf(S.look.clean.character) || `closest · ${nameOf(S.clean?.closest) || '—'}`}` : '> custom · parts closest to the photo, change any of them in 08 parts');
   syncControls(); lookChanged();
 }
 
@@ -326,7 +328,7 @@ function setCleanMode(mode: 'custom' | 'prebuilt') {
 function setCharacter(nick: string) {
   S.look.clean = { ...S.look.clean, mode: 'prebuilt', character: nick };
   const c = characters.find(c => c.nick === nick);
-  log(`> prebuilt · ${c ? `${String(c.number).padStart(2, '0')} ${c.name.toLowerCase()}` : `closest · ${S.clean?.closest ?? '—'}`}`);
+  log(`> prebuilt · ${c ? `${String(c.number).padStart(2, '0')} ${c.name}` : `closest · ${nameOf(S.clean?.closest) || '—'}`}`);
   syncControls(); lookChanged();
 }
 function stepCharacter(dir: number) {
@@ -341,7 +343,7 @@ function stepCharacter(dir: number) {
  */
 function fixStepperWidths() {
   const fit = (el: HTMLElement | null, texts: string[]) => { if (el) el.style.width = `${Math.max(...texts.map(t => t.length))}ch`; };
-  const n = characters.length || 40, nicks = [...characters.map(c => c.nick), 'none', '—'];
+  const n = characters.length || 40, nicks = [...characters.map(c => c.name), 'none', '—'];
   for (const kind of CLEAN_PARTS) fit($(`[data-part=${kind}] .stepper span`), nicks.flatMap(v => [`auto · ${v}`, `${n}/${n} · ${v}`]));
   fit($('[data-bind=character]'), nicks.flatMap(v => [`auto · ${v}`, `${n}/${n} · ${v}`]));
   // the photo styles' rows share one width, so their arrows line up too
@@ -358,7 +360,7 @@ function paintCharacters() {
   if (box.dataset.size !== String(size) || box.childElementCount !== characters.length + 1) {
     box.dataset.size = String(size);
     box.innerHTML = `<button class="opt" data-nick=""><span class="auto">auto</span><span>closest</span></button>`
-      + characters.map(c => `<button class="opt" data-nick="${c.nick}" title="${String(c.number).padStart(2, '0')} · ${c.name}"><img alt="" src="${avatarUrl(c.nick, size)}"><span>${c.nick}</span></button>`).join('');
+      + characters.map(c => `<button class="opt" data-nick="${c.nick}" title="${String(c.number).padStart(2, '0')} · ${c.name}"><img alt="" src="${avatarUrl(c.nick, size)}"><span>${c.name}</span></button>`).join('');
     $$<HTMLButtonElement>('.opt', box).forEach(b => (b.onclick = () => setCharacter(b.dataset.nick!)));
   }
   const pre = S.look.clean.mode === 'prebuilt';
@@ -838,7 +840,7 @@ function drawThumb() {
   t.hidden = false;
 }
 
-const exportBase = () => `${(blank() ? `avatar_${S.look.clean.mode === 'prebuilt' && S.look.clean.character || 'custom'}` : S.photo?.name ?? 'portrait').replace(/\.[^.]+$/, '').replace(/[^\w-]+/g, '_')}_${S.W}x${S.H}`;
+const exportBase = () => `${(blank() ? `avatar_${S.look.clean.mode === 'prebuilt' && nameOf(S.look.clean.character).toLowerCase() || 'custom'}` : S.photo?.name ?? 'portrait').replace(/\.[^.]+$/, '').replace(/[^\w-]+/g, '_')}_${S.W}x${S.H}`;
 
 // ---------------------------------------------------------------- painting
 const hexRgb = (h: string) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
@@ -1077,19 +1079,19 @@ function refresh() {
       : `auto · ${face ? autoName(kind, face) : '—'}`;
   }
   const cl = S.look.clean, set = CLEAN_PARTS.filter(k => cl.parts[k]).length;
-  bind('stamps', isClean() ? (cl.mode === 'prebuilt' ? `prebuilt · ${cl.character || S.clean?.character || 'closest'}` : set ? `${set} picked` : 'auto') : picked ? `${picked} picked` : 'auto');
+  bind('stamps', isClean() ? (cl.mode === 'prebuilt' ? `prebuilt · ${nameOf(cl.character || S.clean?.character) || 'closest'}` : set ? `${set} picked` : 'auto') : picked ? `${picked} picked` : 'auto');
   bind('stylename', isClean() ? `clean · ${cl.mode}` : styleInfo(S.style).key);
-  // clean avatar parts: auto · what it picked, or position / count · nickname
+  // clean avatar parts: auto · what it picked, or position / count · the character's name
   for (const kind of CLEAN_PARTS) {
     const names = partNames(kind), v = cleanValue(kind), i = names.indexOf(v);
     $(`[data-part=${kind}] .stepper span`).textContent = !S.clean ? '—'
-      : v === '' ? `auto · ${S.clean.auto[kind]}` : i > 0 ? `${i}/${names.length - 1} · ${v}` : v;
+      : v === '' ? `auto · ${nameOf(S.clean.auto[kind])}` : i > 0 ? `${i}/${names.length - 1} · ${nameOf(v)}` : nameOf(v);
   }
   $$('.stamprow').forEach(e => (e.hidden = isClean()));
   $$('.partrow').forEach(e => (e.hidden = !isClean()));
   $('#cleanbox').hidden = !isClean();
   const shownChar = cl.mode === 'prebuilt' ? cl.character || S.clean?.character : S.clean?.head, ci = characters.findIndex(c => c.nick === shownChar);
-  bind('character', ci < 0 ? '—' : `${cl.mode === 'prebuilt' && !cl.character ? 'auto' : `${ci + 1}/${characters.length}`} · ${characters[ci].nick}`);
+  bind('character', ci < 0 ? '—' : `${cl.mode === 'prebuilt' && !cl.character ? 'auto' : `${ci + 1}/${characters.length}`} · ${characters[ci].name}`);
   setSeg($('#cleanmode'), b => b.dataset.mode === cl.mode);
   paintCharacters();
   markOptions();
@@ -1450,7 +1452,7 @@ setInterval(() => ($('#clock').textContent = new Date().toTimeString().slice(0, 
 
 buildGallery();
 fixStepperWidths();
-// The characters' nicknames and names, for the clean avatar's picker.
+// The characters' nicknames (ids) and given names, for the clean avatar's picker and readouts.
 fetch(`${import.meta.env.BASE_URL}avatars/manifest.json`).then(r => r.json()).then((m: { chars: typeof characters }) => {
   characters = m.chars.map(({ nick, name, number }) => ({ nick, name, number }));
   fixStepperWidths();
