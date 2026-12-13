@@ -10,8 +10,8 @@ Live at **https://nijatm.github.io/KnittingPixelArtEditor/**
 
 It is free and runs in the browser. Your photos and patterns stay on your device: face detection (MediaPipe) and
 all image processing happen locally. The one exception is the portrait's Main style: pressing **draw** sends a
-square crop of the photo to the project's Cloudflare Worker, which has an image model draw it and keeps neither the
-crop nor the drawing.
+square crop of the photo to the project's Cloudflare Worker, where a vision model describes the person and an image
+model draws them; the Worker keeps neither the crop, the description nor the drawing.
 
 Nijat Mahamaliyev · Tailored Materiality Research
 
@@ -42,8 +42,9 @@ Steps in the sidebar: 00 photo, 01 frame, 02 grid, 03 style, 04 regions, 05 feat
 
 - **Start from a photo**: drop, paste or choose one. A square crop opens, framed on the head and shoulders; move or
   resize it, then **just crop** or **draw**. The face is found, framed and turned into every WIP style at once.
-- **Main · image-driven avatar**: **draw** sends the square crop to the Worker, where FLUX.2 klein 4B draws it in the
-  style of the team's characters; it comes back as 50 × 50 cells. **Re-crop** moves the square (free), **redraw**
+- **Main · image-driven avatar**: **draw** sends the square crop to the Worker, where Gemma 4 describes the person and
+  names their hair type, and FLUX.2 dev draws the crop with that description as 50 × 50 blocks in the style of three of
+  the team's characters with that hair type; it comes back as 50 × 50 cells (any frame the model draws is removed). **Re-crop** moves the square (free), **redraw**
   draws it again; every drawing of the photo is kept. **Download** saves the shown drawing in 10 export's format
   (a 1-bit, two-colour BMP unless changed there). Each visitor has a few drawings a day, and the site has a
   daily and a monthly total. Nothing is sent before **draw** is pressed.
@@ -58,13 +59,18 @@ Steps in the sidebar: 00 photo, 01 frame, 02 grid, 03 style, 04 regions, 05 feat
 
 ### Styles
 
+The gallery shows **Main** first: the image-driven avatar and the clean avatar side by side. The other styles are
+experimental and sit under **WIP**, a section that is closed until opened (it opens by itself when a WIP style is
+picked).
+
 | | Style | What it does |
 |---|---|---|
-| A | **Clean avatar** (default) | Built from the team's 40 characters, not traced from the photo. *Custom* uses the hair closest to yours and that character's face, swapping in glasses, facial hair, closed eyes or a grin when your photo shows them. *Prebuilt* shows one character exactly as drawn. Sizes: 25, 50, 72, 80, 96 or 128 stitches square. |
-| B | Region poster | Bold shapes, each region cut separately. |
-| C | Line portrait | Open skin, drawn contours. |
-| D | Tone patterns | Paper, 50 %, 75 % and ink. |
-| E | Atkinson tonal | Dithered shading, features kept. |
+| Main 1 | **Image-driven avatar** | Drawn by the Worker from the square crop (above). 50 × 50 only. |
+| Main 2 | **Clean avatar** (default) | Built from the team's 40 characters, not traced from the photo. *Custom* uses the hair closest to yours and that character's face, swapping in glasses, facial hair, closed eyes or a grin when your photo shows them. *Prebuilt* shows one character exactly as drawn. Sizes: 25, 50, 72, 80, 96 or 128 stitches square. |
+| WIP A | Region poster | Bold shapes, each region cut separately. |
+| WIP B | Line portrait | Open skin, drawn contours. |
+| WIP C | Tone patterns | Paper, 50 %, 75 % and ink. |
+| WIP D | Atkinson tonal | Dithered shading, features kept. |
 
 ## Knit Grammar
 
@@ -140,13 +146,14 @@ before every build.
 
 Both tools are static pages: TypeScript built with Vite, no UI framework. Slow work runs in Web Workers so the page
 stays responsive. The only server part is the portrait's Main drawing: a Cloudflare Worker (`server/cloudflare/`,
-see its README) with a fixed prompt, the team's characters as style references and the drawing limits; its URL is
+see its README) with fixed prompts, a description step and the drawing limits; its URL is
 in `.env.production`. Without that URL (a local copy, the kiosk) Main says drawing isn't set up and everything
 else works.
 
 **Portrait**: the photo is read in the browser, MediaPipe finds 478 face points and the hair, skin and clothes
-regions, the face is framed, and a worker turns the frame into each WIP style's cells. Main's drawing (256 px)
-becomes cells in the browser: a cell is ink when at least half of its pixels are darker than mid-grey. Hand edits are kept on their
+regions, the face is framed, and a worker turns the frame into each WIP style's cells. Main's drawing (512 px)
+becomes cells in the browser: scaled to 1000 px, ink thickened by 3 px on each side so thin lines survive, then a
+cell is ink when at least half of its pixels are. Hand edits are kept on their
 own layer over those cells, so changing a slider or style keeps them.
 
 **Knit Grammar**, from chart to relaxed fabric:

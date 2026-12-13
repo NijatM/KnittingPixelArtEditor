@@ -1,5 +1,5 @@
 // The square crop dialog: opens on every photo import (and from Main's Re-crop). The square starts at the automatic
-// bust framing; drag moves it, a corner resizes it, the wheel or a pinch resizes it around its centre, arrow keys
+// head-and-shoulders framing; drag moves it, a corner resizes it, the wheel or a pinch resizes it around its centre, arrow keys
 // and + / − do the same from the keyboard. Cancel · just crop · draw. Nothing starts drawing by itself.
 import type { DrawError, ServiceStatus } from './pipeline/cloudPortrait';
 

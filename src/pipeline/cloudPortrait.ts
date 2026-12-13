@@ -1,17 +1,16 @@
 // The Main portrait's link to the Worker (server/cloudflare). Only a square crop of the photo is sent, re-encoded
-// here as a 480 × 480 PNG (no metadata), and only when the user presses Draw. The Worker returns a 256 px drawing,
-// which becomes exactly 50 × 50 cells here (draft.ts). Without VITE_PORTRAIT_WORKER_URL the feature is off.
-import { toCells } from './draft';
+// here as a 480 × 480 PNG (no metadata), and only when the user presses Draw. The Worker returns a 512 px drawing of
+// 50 × 50 blocks, which becomes exactly 50 × 50 cells here (draft.ts): scaled to 1000 px (20 px a cell), a cell is ink
+// if half of it is, then any frame the model drew around the portrait is removed. Without VITE_PORTRAIT_WORKER_URL the
+// feature is off.
+import { toCells, unframe } from './draft';
 
 const WORKER = ((import.meta.env.VITE_PORTRAIT_WORKER_URL as string | undefined) ?? '').replace(/\/+$/, '');
 export const portraitService = WORKER !== '';
 export const CELLS = 50;
 const CROP_PX = 480;   // under the model's 512 px input limit
 const KEY = 'portrait-session';
-
-export type Facial = 'none' | 'moustache' | 'goatee' | 'beard';
-/** What the browser's face analysis tells the Worker: a team character as the style reference, and two attributes. */
-export interface DrawingAsk { reference: string; glasses: boolean; facial: Facial }
+const CELL_PX = 20;    // the drawing is scaled to 50 × 20 px before counting
 
 export type ServiceState = 'open' | 'paused' | 'daily-limit' | 'monthly-limit' | 'off' | 'unreachable';
 export interface ServiceStatus { state: ServiceState; resetAt: string | null; dayLeft: number | null; sessionLeft: number | null }
@@ -84,13 +83,14 @@ async function cellsOf(base64: string): Promise<Uint8Array> {
   const bmp = await createImageBitmap(new Blob([bytes]));
   if (bmp.width < CELLS || bmp.height < CELLS) throw new Error('drawing too small');
   const c = document.createElement('canvas'); // not OffscreenCanvas: iPhones before iOS 16.4 lack its 2D context
-  c.width = bmp.width; c.height = bmp.height;
+  c.width = c.height = CELLS * CELL_PX;
   const g = c.getContext('2d', { willReadFrequently: true })!;
   g.fillStyle = '#fff';
   g.fillRect(0, 0, c.width, c.height);
-  g.drawImage(bmp, 0, 0);
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(bmp, 0, 0, c.width, c.height);
   bmp.close();
-  const cells = toCells(g.getImageData(0, 0, c.width, c.height), CELLS);
+  const cells = unframe(toCells(g.getImageData(0, 0, c.width, c.height), CELLS), CELLS);
   if (cells.length !== CELLS * CELLS) throw new Error('cells');
   return cells;
 }
@@ -100,7 +100,7 @@ async function cellsOf(base64: string): Promise<Uint8Array> {
  * photo or crop changed meanwhile (or aborts with `signal`). An expired session is renewed once, with the same
  * request id, so a click never draws twice.
  */
-export async function requestDrawing(png: Blob, ask: DrawingAsk, signal?: AbortSignal): Promise<DrawResult> {
+export async function requestDrawing(png: Blob, signal?: AbortSignal): Promise<DrawResult> {
   if (!portraitService) return { ok: false, error: 'off', resetAt: null };
   const id = crypto.randomUUID();
   try {
@@ -115,7 +115,6 @@ export async function requestDrawing(png: Blob, ask: DrawingAsk, signal?: AbortS
         method: 'POST', body: png, signal,
         headers: {
           Authorization: `Bearer ${s.token}`, 'Content-Type': 'image/png', 'X-Request-Id': id,
-          'X-Portrait-Reference': ask.reference, 'X-Portrait-Glasses': ask.glasses ? 'yes' : 'no', 'X-Portrait-Facial': ask.facial,
         },
       });
       if (r.status === 401 && attempt === 0) { sessionStorage.removeItem(KEY); continue; }

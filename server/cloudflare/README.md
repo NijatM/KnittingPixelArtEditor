@@ -1,11 +1,14 @@
 # Portrait Worker (Cloudflare)
 
 The only server of the editor. It makes the Main portrait: the page sends a square crop of the photo, and the Worker
-asks FLUX.2 klein 4B (Workers AI) for a 256 px black-and-white drawing in the style of one team character. The page
-turns the drawing into 50 × 50 cells.
+asks Gemma 4 26B (Workers AI, vision) for a short description of the person and their hair type, then FLUX.2 dev
+for a 512 px portrait of 50 × 50 black and white blocks, drawn from the crop and that description in the style of
+three team avatars with that hair type. The page turns the drawing into 50 × 50 cells. If the description fails, the
+drawing goes ahead from the photo alone, with the short-hair examples.
 
-It runs on Workers Free, which can't be billed: when the free allowance (10,000 neurons per UTC day) is used up,
-drawing stops until 00:00 UTC.
+It runs on Workers Paid: the first 10,000 neurons per UTC day are free, the rest cost $0.011 per 1,000. FLUX.2 dev is
+priced per step; one drawing is 12 steps × (one 512 px output tile + four input tiles: the crop and three examples)
+= 1,350 neurons at list price, plus ≈ 10 for the description: ≈ 1,360 neurons, about $0.015.
 
 ## Files
 
@@ -13,8 +16,10 @@ drawing stops until 00:00 UTC.
 |---|---|
 | `src/index.ts` | Routes, CORS, request checks, the model call |
 | `src/quota.ts` | Durable Object (SQLite): guest sessions, daily caps, one drawing in flight per session, request ids |
-| `src/prompt.ts` | The fixed prompt, plus one fixed sentence for each face attribute the page sends |
-| `src/references.ts`, `assets/references/` | The 40 team characters (384 × 384) as style references, by nickname |
+| `src/prompt.ts` | The fixed description brief and drawing prompt; the only variable text is the vision model's description and the glasses / facial-hair / headwear sentences it switches on |
+| `src/examples.ts`, `assets/examples/` | The style examples: three team avatars per hair type (head, hair, brows, eyes, nose and mouth only), 512 px |
+| `tools/make-examples.mjs` | Rebuilds `assets/examples/` from `public/avatars/library-50.json` |
+| `src/references.ts`, `assets/references/` | Not used since 2026-12-13 (the 40 team characters, the 2026-12-12 recipe); kept for a rollback |
 | `wrangler.jsonc` | Bindings, caps, allowed pages |
 | `test/` | Local tests with a fake model (`wrangler.test.jsonc`) |
 
@@ -24,9 +29,13 @@ drawing stops until 00:00 UTC.
 |---|---|
 | `GET /v1/status` | `open`, `paused`, `daily-limit` or `monthly-limit`, the reset time, drawings left today, in the last 31 days and in the session |
 | `POST /v1/session` | A new anonymous guest session token |
-| `POST /v1/portraits` | Body: the crop as PNG (square, 128–511 px, ≤ 1 MiB). Headers: `Authorization: Bearer <token>`, `X-Request-Id` (one per click), `X-Portrait-Reference` (a character nickname), `X-Portrait-Glasses` (`yes` / `no`), `X-Portrait-Facial` (`none` / `moustache` / `goatee` / `beard`). Returns `{ image, seed, left }`. |
+| `POST /v1/portraits` | Body: the crop as PNG (square, 128–511 px, ≤ 1 MiB). Headers: `Authorization: Bearer <token>`, `X-Request-Id` (one per click). The older `X-Portrait-Reference`, `-Glasses` and `-Facial` headers are accepted and ignored. Returns `{ image, seed, left }`. |
 
-The page never sends prompt text. The only possible output is a portrait drawn with the fixed prompt and one of the 40 references.
+The page never sends prompt text. The drawing prompt is fixed apart from the description, which the vision model writes
+from the crop (one paragraph starting "The person", at most 900 characters; anything else is dropped), and its last
+line, `HAIR:` and one of short, bob, long, curly, bald, tied or covered, which picks the three examples (anything else
+counts as short). When the description names glasses, facial hair or headwear, one fixed sentence about drawing it is
+added.
 
 ## Caps (`wrangler.jsonc`)
 

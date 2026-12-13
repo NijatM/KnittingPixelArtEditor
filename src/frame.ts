@@ -9,6 +9,9 @@ export interface FrameParams {
 }
 
 export const AUTO_FRAME: FrameParams = { framing: 0.5, ox: 0, oy: 0 };
+/** Where Main's square crop starts: ≈ 1.34 × wider than AUTO_FRAME, head and shoulders. In a tighter square the image
+ *  model draws the face large, and its fine lines (hair strands, creases) turn into stray cells at 50 × 50. */
+export const SQUARE_FRAME: FrameParams = { framing: 0.8, ox: 0, oy: 0 };
 
 /** The head's extent in the photo: hair + face from the top of the hair to a bit below the chin. */
 export interface Head { x0: number; x1: number; top: number }

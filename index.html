@@ -91,10 +91,12 @@
       <div id="editor"><canvas id="cv" aria-label="pixel portrait"></canvas></div>
       <div id="framer"><canvas id="fcv" aria-label="photo with frame — drag to move, scroll to resize"></canvas></div>
       <div id="gallery">
-        <div class="glabel spaced dim">MAIN · DRAWN FROM YOUR SQUARE CROP AT 50×50</div>
+        <div class="glabel spaced dim">MAIN</div>
         <div class="ggrid" id="gmain"></div>
-        <div class="glabel spaced dim">WIP · RENDERED FROM YOUR PHOTO AT <span data-bind="gridsize"></span></div>
-        <div class="ggrid" id="ggrid"></div>
+        <details class="wip" id="gwip">
+          <summary class="glabel spaced dim">WIP · EXPERIMENTAL STYLES</summary>
+          <div class="ggrid" id="ggrid"></div>
+        </details>
       </div>
       <div id="drawveil" hidden><div class="box"><div class="kicker">MAIN · DRAWING</div><div class="hi">Drawing the image-driven avatar</div><div class="small dim" data-bind="drawsecs"></div><div class="indet"><i></i></div></div></div>
     </div>
@@ -182,12 +184,12 @@
       <div class="kicker">03 · START</div>
       <div class="title">Style</div>
       <div class="dash"></div>
-      <div class="note">Main, the image-driven avatar, is drawn by an image model from your square crop when you press draw. The WIP styles are made here: the clean avatar from the team's characters, the others from your photo. Pick one to start from; your edits will stay on their own layer.</div>
+      <div class="note">Main: the image-driven avatar, drawn by an image model from your square crop when you press draw, and the clean avatar, put together here from the team's characters. WIP (closed by default) holds experimental styles made here from your photo. Pick one to start from; your edits will stay on their own layer.</div>
       <div class="list" id="stylelist"></div>
       <div id="mainbox" hidden>
         <div class="subhead">IMAGE-DRIVEN AVATAR<i></i></div>
         <div id="maincontrols"></div>
-        <div class="explain small">Draw sends the square crop (480 × 480 px, no file details) to our Cloudflare Worker, which has the image model FLUX.2 klein 4B draw it in the style of one of the team's characters and sends back a 256 px drawing; the Worker stores neither. Here the drawing becomes 50 × 50 cells, kept in this browser with the project. Re-crop moves the square for free; draw and redraw each use one of the day's drawings. Every drawing of this photo is kept: step through them with ‹ ›.</div>
+        <div class="explain small">Draw sends the square crop (480 × 480 px, no file details) to our Cloudflare Worker. There a vision model (Gemma 4) writes a short description of the person and names their hair type, the image model FLUX.2 dev draws the crop with that description as 50 × 50 blocks in the style of three of the team's characters with that hair type, and the Worker sends back the 512 px drawing; it stores none of them. Here the drawing becomes 50 × 50 cells, kept in this browser with the project. Re-crop moves the square for free; draw and redraw each use one of the day's drawings. Every drawing of this photo is kept: step through them with ‹ ›.</div>
       </div>
       <div id="cleanbox">
         <div class="subhead">CLEAN AVATAR<i></i></div>
