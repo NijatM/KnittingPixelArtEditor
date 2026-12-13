@@ -4,3 +4,5 @@ research/private_*/
 node_modules/
 dist/
 public/mediapipe/
+__pycache__/
+*.pyc
