@@ -12,7 +12,7 @@ const row = (step: (typeof EDIT_STEPS)[number], label: string, bind = '') =>
 export const SHELL = `
 <nav class="snav" id="kgnav" aria-label="knit grammar">
   <div class="navhead">
-    <div class="name"><a href="#" class="homelink">Nijat Mahamaliyev</a></div>
+    <div class="name"><a href="#" class="homelink" title="Nijat Mahamaliyev · home" aria-label="Nijat Mahamaliyev, home">[NM]</a></div>
     <div class="lab">Tailored Materiality Research</div>
   </div>
   <div class="seg secseg" aria-label="section"><a href="#portrait">portrait</a><a href="#grammar" class="on" aria-current="page">grammar</a><a href="#taxonomy">taxonomy</a></div>
