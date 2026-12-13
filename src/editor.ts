@@ -204,6 +204,16 @@ export class Editor {
     this.float = f;
   }
 
+  /** Delete the selection: lifted pixels are thrown away (the cells they came from keep what was left behind there),
+   *  otherwise the selected cells become paper. One undo step; the selection stays. */
+  deleteSelection() {
+    const s = this.sel;
+    if (!s) return;
+    if (this.float) { this.float = null; this.clip(); return; }
+    this.snapshot();
+    for (let y = 0; y < s.h; y++) this.edits.fill(2, (s.y + y) * this.W + s.x, (s.y + y) * this.W + s.x + s.w);
+  }
+
   // ------------------------------------------------------------ commands
   clear() { this.deselect(); if (this.count) { this.snapshot(); this.edits.fill(0); } }
 
@@ -292,7 +302,13 @@ export class Editor {
     if (!this.float) return;
     this.eachFloat((i, v) => (this.edits[i] = v + 1));
     this.float = null;
-    const s = this.sel!, x0 = Math.max(0, s.x), y0 = Math.max(0, s.y);
+    this.clip();
+  }
+
+  /** The selection shrunk to the grid (null when it lies wholly off it). */
+  private clip() {
+    if (!this.sel) return;
+    const s = this.sel, x0 = Math.max(0, s.x), y0 = Math.max(0, s.y);
     const x1 = Math.min(this.W, s.x + s.w), y1 = Math.min(this.H, s.y + s.h);
     this.sel = x1 > x0 && y1 > y0 ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : null;
   }

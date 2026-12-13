@@ -1322,6 +1322,7 @@ const selAct = (act: string) => {
   if (act === 'flip-h' || act === 'flip-v') S.ed.flip(act === 'flip-h' ? 'h' : 'v', base);
   else if (act === 'mirror') { S.ed.mirrorCopy(base); log(`> flipped copy on the other side of the ${S.photo?.lm ? 'face' : 'grid'} centre · drag to place it`); }
   else if (act === 'drop') S.ed.deselect();
+  else if (act === 'delete') { S.ed.deleteSelection(); log('> selection deleted · undo brings it back'); }
   if (act !== 'drop') S.ed.tool = 'select';
   editorChanged();
 };
@@ -1404,11 +1405,14 @@ window.addEventListener('keydown', e => {
     S.ed.nudge(arrow[0] * n, arrow[1] * n, base); editorChanged(); return;
   }
   const act: Record<string, () => void> = {
-    d: () => setTool('draw'), b: () => setTool('draw'), e: () => setTool('erase'), g: () => setTool('fill'), l: () => setTool('line'), s: () => setTool('select'),
+    // Tools by their first letter (B and G are the older keys for draw and fill).
+    d: () => setTool('draw'), e: () => setTool('erase'), f: () => setTool('fill'), l: () => setTool('line'), s: () => setTool('select'),
+    r: resetEdits, b: () => setTool('draw'), g: () => setTool('fill'),
     h: () => selAct('flip-h'), v: () => selAct('flip-v'), escape: () => selAct('drop'), enter: () => selAct('drop'),
+    delete: () => selAct('delete'), backspace: () => selAct('delete'),
     x: () => setTool(S.ed.tool === 'erase' ? 'draw' : 'erase'), m: () => setMirror(!S.ed.mirror), '+': () => zoomBy(1), '=': () => zoomBy(1), '-': () => zoomBy(-1), '0': () => zoomBy(0),
   };
-  if ((k === 'escape' || k === 'enter') && !S.ed.sel) return;
+  if (['escape', 'enter', 'delete', 'backspace'].includes(k) && !S.ed.sel) return;
   if (act[k]) { e.preventDefault(); act[k](); }
 });
 
