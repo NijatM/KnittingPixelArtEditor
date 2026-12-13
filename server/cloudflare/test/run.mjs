@@ -2,11 +2,14 @@
 // fresh local storage) and checks sessions, validation, caps (daily and 31-day), duplicates, parallel clicks and failures.
 // Needs no Cloudflare account and makes no model calls.
 import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync, statSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { crc32, deflateSync } from 'node:zlib';
-import { prompt } from '../src/prompt.ts';
+import { DESCRIBE, mentions, prompt, readDescription } from '../src/prompt.ts';
+const FAKE_DESCRIPTION = 'The person is a test subject with short dark hair and an open smile.'; // = mock-entry.ts
+// The byte sizes of the three examples for a hair type, as the fake model sees them (src/examples.ts).
+const examples = (...nicks) => nicks.map(n => readFileSync(new URL(`../assets/examples/${n}.png`, import.meta.url)).length).join(' ');
 
 const DIR = new URL('..', import.meta.url).pathname, PORT = 8799, BASE = `http://127.0.0.1:${PORT}`;
 const ORIGIN = 'http://localhost:5173';
@@ -39,7 +42,7 @@ async function call(path, { method = 'GET', token, headers = {}, body, origin = 
 const PHOTO = png(480, 480);
 const draw = (token, id, over = {}, body = PHOTO, ip) => call('/v1/portraits', {
   method: 'POST', token, ip, body,
-  headers: { 'Content-Type': 'image/png', 'X-Request-Id': id, 'X-Portrait-Reference': 'shag', 'X-Portrait-Glasses': 'yes', 'X-Portrait-Facial': 'beard', ...over },
+  headers: { 'Content-Type': 'image/png', 'X-Request-Id': id, ...over },
 });
 const session = async ip => (await call('/v1/session', { method: 'POST', ip })).json?.token;
 const mode = m => fetch(`${BASE}/__mock/mode?m=${m}`);
@@ -80,10 +83,6 @@ await withServer(async () => {
   check('session token issued', typeof A === 'string' && A.length >= 40, A);
   check('status with session: 3 left', (await call('/v1/status', { token: A })).json?.sessionLeft === 3);
   const bad = [
-    ['unknown reference', { 'X-Portrait-Reference': 'nobody' }, PHOTO, 400],
-    ['reference from the prototype', { 'X-Portrait-Reference': 'toString' }, PHOTO, 400],
-    ['facial not in the list', { 'X-Portrait-Facial': 'stubble' }, PHOTO, 400],
-    ['glasses not yes/no', { 'X-Portrait-Glasses': 'maybe' }, PHOTO, 400],
     ['request id too short', { 'X-Request-Id': 'abc' }, PHOTO, 400],
     ['JPEG content type', { 'Content-Type': 'image/jpeg' }, PHOTO, 415],
     ['not a PNG', {}, Buffer.alloc(5000, 7), 415],
@@ -101,11 +100,29 @@ await withServer(async () => {
   check('drawing → 200 with image, seed, 2 left', r.status === 200 && typeof r.json.image === 'string' && Number.isInteger(r.json.seed)
     && r.json.left === 2 && r.headers.get('cache-control') === 'no-store', r.json);
   const last = await (await fetch(`${BASE}/__mock/last`)).json();
-  const refBytes = statSync(join(DIR, 'assets/references/13-shag-frames.png')).size;
-  check('model call: klein 4B, 256 × 256, fixed prompt with glasses + beard', last.model === '@cf/black-forest-labs/flux-2-klein-4b'
-    && last.width === '256' && last.height === '256' && last.prompt === prompt({ glasses: true, facial: 'beard' }), last);
-  check('model call: the crop as image 0, the shag reference as image 1, nothing else', last.photo === PHOTO.length
-    && last.style === refBytes && last.extra === -1, last);
+  const described = await (await fetch(`${BASE}/__mock/describe`)).json();
+  const read = readDescription(`**"${FAKE_DESCRIPTION}"**\n\nHAIR: bob`);
+  check('description: markdown, quotes and the hair line are dropped; the hair type is read', read.description === FAKE_DESCRIPTION
+    && read.hair === 'bob', read);
+  check('hair type: missing or unknown → short', readDescription(FAKE_DESCRIPTION).hair === 'short'
+    && readDescription(`${FAKE_DESCRIPTION}\nHAIR: spiky`).hair === 'short' && readDescription(`${FAKE_DESCRIPTION}\nHAIR: covered`).hair === 'covered');
+  check('feature sentences only when the description names the feature',
+    mentions('He wears thin-rimmed, round glasses.', '(eye)?glasses') && mentions('He has no beard and wears clear-framed glasses.', '(eye)?glasses')
+    && !mentions('He wears no glasses.', '(eye)?glasses') && !mentions('He is without any eyeglasses.', '(eye)?glasses')
+    && !mentions('He wears sunglasses on his head.', '(eye)?glasses') && mentions('He has a beard but no mustache.', 'beard|stubble|must?ache|goatee|facial hair')
+    && !mentions('He wears no facial hair or accessories.', 'beard|stubble|must?ache|goatee|facial hair') && mentions('Short, dark stubble covers his jaw.', 'beard|stubble|must?ache|goatee|facial hair')
+    && prompt('The person wears glasses.').includes('Draw the glasses') && !prompt('The person wears glasses.').includes('facial hair')
+    && prompt('The person wears a dark headscarf.').includes('Draw the headwear') && !prompt('The person wears no hat.').includes('Draw the headwear')
+    && !prompt('The person has hair that falls to the shoulders.').includes('Draw the headwear')
+    && !/Draw the (glasses|facial hair|headwear)/.test(prompt(FAKE_DESCRIPTION)));
+  check('description: a refusal or a short answer is not used', readDescription("I can't help with that request, sorry.").description === ''
+    && readDescription('The person.\nHAIR: long').description === '' && readDescription(null).description === '');
+  check('vision call: Gemma 4, the fixed brief, the crop as a PNG data URL', described.model === '@cf/google/gemma-4-26b-a4b-it'
+    && described.text === DESCRIBE && described.image === 'data:image/png;base64,'.length + Math.ceil(PHOTO.length / 3) * 4, described);
+  check('model call: FLUX.2 dev, 512 × 512, 12 steps, prompt with the description', last.model === '@cf/black-forest-labs/flux-2-dev'
+    && last.width === '512' && last.height === '512' && last.steps === '12' && last.prompt === prompt(FAKE_DESCRIPTION), last);
+  check('model call: the crop as image 0, the curly examples as images 1–3, nothing else', last.photo === PHOTO.length
+    && last.examples === examples('tightcurls', 'curlybob', 'afro') && last.extra === -1, last);
   check('same request id → 409 duplicate', (await draw(A, 'req-0001')).json?.error === 'duplicate');
 
   await mode('slow');
@@ -153,6 +170,12 @@ await withServer(async () => {
   check('next click → 503 paused, no model call', (await draw(A, 'req-0002')).json?.error === 'paused');
   await new Promise(r => setTimeout(r, 3200));
   check('after the pause the next click draws', (await draw(A, 'req-0003')).status === 200);
+  await mode('nodesc');
+  const r = await draw(A, 'req-0004');
+  const plain = await (await fetch(`${BASE}/__mock/last`)).json();
+  check('vision failure → still drawn, from the photo alone with the short-hair examples', r.status === 200 && plain.prompt === prompt('')
+    && plain.examples === examples('sidepart', 'pompadour', 'quiff'), plain);
+  await mode('ok');
 });
 
 // ---------------------------------------------------------------- phase 3: the 31-day cap
