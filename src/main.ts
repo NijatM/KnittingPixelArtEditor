@@ -467,12 +467,12 @@ async function loadPhoto(file: File) {
   let img: HTMLImageElement;
   try { img = await loadImage(file); }
   catch { log('> could not read this image · try a JPG, PNG or BMP'); return; }
-  // Already pixel art (a few flat colours on a grid, maybe enlarged)? Open it as it is.
+  // Already pixel art (flat or nearly flat colours, maybe enlarged)? Open it as it is: no crop dialog, no drawing.
   const art = pixelArtOf(img);
   if (art) {
     startPixels(Date.now(), name, art, null);
     const [sx, sy] = art.scale, enlarged = sx !== 1 || sy !== 1;
-    log(`> pixel art · ${art.W}×${art.H} cells${enlarged ? ` (${+sx.toFixed(2)}${sy !== sx ? `×${+sy.toFixed(2)}` : ''} px each)` : ''} · ${art.colours > 2 ? `${art.colours} colours split into ink and paper` : '2 colours'} · opened for editing`);
+    log(`> pixel art · ${art.W}×${art.H} cells${enlarged ? ` (${+sx.toFixed(2)}${sy !== sx ? `×${+sy.toFixed(2)}` : ''} px each)` : ''} · ${art.snapped ? 'near colours snapped to two' : art.colours > 2 ? `${art.colours} colours split into ink and paper` : '2 colours'}${art.grid === 'followed' ? ' · uneven cells evened out' : art.grid === 'none' ? ' · no cells found, divided evenly' : ''} · opened for editing`);
     return;
   }
   const canvas = photoCanvas(img);
